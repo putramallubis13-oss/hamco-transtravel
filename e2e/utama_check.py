@@ -82,6 +82,11 @@ try:
     # gaji + kasbon
     tab('gaji')
     check(pg.inner_text('#gaji-tot-Rahmad') == rp(3010000), 'Rahmad sisa = 3.000.000 + fee 10.000')
+    pg.click('.gaji-card >> nth=0 >> button:has-text("Laporan Trip")'); pg.wait_for_selector('#mov:not(.h)')
+    tr = pg.inner_text('#m-body')
+    check('LAPORAN TRIP SUPIR' in tr and '1 trip, 2 penumpang' in tr and 'LBS→PDG' in tr, 'driver trip report lists trips and totals')
+    check(pg.locator('#m-body button:has-text("Bagikan")').count() == 1, 'driver trip report can be shared')
+    pg.screenshot(path=f'{OUT}/5c-laporan-trip.png'); pg.click('#m-body button:has-text("Tutup")')
     pg.fill('#kb-jml', '100000'); pg.fill('#kb-ket', 'keperluan'); pg.click('button:has-text("Potong Kasbon")')
     check(pg.inner_text('#gaji-tot-Rahmad') == rp(2910000), 'kasbon reduces sisa')
     pg.click('.gaji-card >> nth=0 >> button:has-text("Bayar Gaji")')

@@ -42,3 +42,18 @@ export function slipText(g) {
     `*GAJI BERSIH DIBAYAR: ${rp(s.bersih)}*`, '', 'Terima kasih atas kerja kerasnya.', '— Admin Hamco Trans',
   ].join('\n');
 }
+
+const SINGKAT = { 'Lubuk Sikaping - Padang': 'LBS→PDG', 'Padang - Lubuk Sikaping': 'PDG→LBS' };
+// Laporan trip supir untuk dibagikan lewat WhatsApp.
+export function tripReportText(rep, driver, ym) {
+  const [y, m] = ym.split('-');
+  const dm = (t) => dmy(t).slice(0, 5);
+  const tanda = (st) => (st === 'Selesai' ? ' ✓' : ' (belum selesai)');
+  return [
+    '*LAPORAN TRIP SUPIR — HAMCO TRANS*', `Supir   : ${driver}`, `Periode : ${BULAN[+m - 1]} ${y}`, '',
+    '*TRAVEL*', ...(rep.trips.length ? rep.trips.map((t) => `${dm(t.tgl)} ${t.jadwal.split(' ')[0]} ${SINGKAT[t.rute] || t.rute} ${CARS[t.armada].nama} · ${t.pnp} pnp${tanda(t.status)}`) : ['Tidak ada trip.']), '',
+    '*RENTAL*', ...(rep.rentals.length ? rep.rentals.map((r) => `${dm(r.mulai)}–${dm(r.selesai)} ${r.tujuan} · ${CARS[r.armada].nama} · ${r.hari} hari${tanda(r.status)}`) : ['Tidak ada rental.']), '',
+    '*TOTAL*', `Trip travel : ${rep.totalTrip} trip, ${rep.totalPnp} penumpang`, `Rental      : ${rep.totalHari} hari`, `Fee (yang sudah selesai): ${rp(rep.fee)}`, '',
+    'Mohon dicek. Kalau ada yang tidak sesuai, kabari admin.', '— Admin Hamco Trans',
+  ].join('\n');
+}

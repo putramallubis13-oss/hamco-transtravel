@@ -35,3 +35,19 @@ test('slipText: summarised WhatsApp salary slip', () => {
     '*GAJI BERSIH DIBAYAR: Rp 2.525.000*', '', 'Terima kasih atas kerja kerasnya.', '— Admin Hamco Trans',
   ].join('\n'));
 });
+
+import { tripReportText } from '../src/legacy/texts.js';
+test('tripReportText', () => {
+  const rep = { trips: [
+    { tgl: '2026-12-05', jadwal: '10.00 - Pagi', rute: 'Lubuk Sikaping - Padang', armada: 'hiace', pnp: 3, status: 'Selesai' },
+    { tgl: '2026-12-06', jadwal: '17.00 - Sore', rute: 'Padang - Lubuk Sikaping', armada: 'hiace', pnp: 1, status: 'Menunggu' }],
+    rentals: [{ mulai: '2026-12-10', selesai: '2026-12-13', hari: 3, tujuan: 'Bukittinggi', armada: 'hiace', status: 'Selesai' }],
+    totalTrip: 2, totalPnp: 4, totalHari: 3, fee: 315000 };
+  expect(tripReportText(rep, 'Rahmad', '2026-12')).toBe([
+    '*LAPORAN TRIP SUPIR — HAMCO TRANS*', 'Supir   : Rahmad', 'Periode : Desember 2026', '',
+    '*TRAVEL*', '05/12 10.00 LBS→PDG Hiace · 3 pnp ✓', '06/12 17.00 PDG→LBS Hiace · 1 pnp (belum selesai)', '',
+    '*RENTAL*', '10/12–13/12 Bukittinggi · Hiace · 3 hari ✓', '',
+    '*TOTAL*', 'Trip travel : 2 trip, 4 penumpang', 'Rental      : 3 hari', 'Fee (yang sudah selesai): Rp 315.000', '',
+    'Mohon dicek. Kalau ada yang tidak sesuai, kabari admin.', '— Admin Hamco Trans',
+  ].join('\n'));
+});

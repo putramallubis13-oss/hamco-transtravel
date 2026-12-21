@@ -322,3 +322,23 @@ test('payGaji stores a slip snapshot with summarised fees and kasbon', () => {
     pendapatan: 3325000, totalPotongan: 800000, bersih: 2525000,
   });
 });
+
+test('driverTrips: one line per trip for a driver and month, rentals, totals, fee for Selesai only', () => {
+  const d = D({ pesanan: [
+    T({ id: 'a', tgl: '2026-12-05', seats: [1, 2], pnp: 2, status: 'Selesai' }),
+    T({ id: 'b', tgl: '2026-12-05', seats: [3], pnp: 1, status: 'Selesai' }),
+    T({ id: 'c', tgl: '2026-12-06', rute: 'Padang - Lubuk Sikaping', jadwal: '17.00 - Sore', seats: [1], pnp: 1, status: 'Menunggu' }),
+    T({ id: 'x', tgl: '2026-12-07', seats: [1], status: 'Batal' }),
+    T({ id: 's', tgl: '2026-12-05', driver: 'Saka', armada: 'hyundai', seats: [1], pnp: 1, status: 'Selesai' }),
+    T({ id: 'n', tgl: '2026-11-30', seats: [1], status: 'Selesai' }),
+    R({ id: 'r', driver: 'Rahmad', armada: 'hiace', tgl: '2026-12-10', mulai: '2026-12-10', selesai: '2026-12-13', hari: 3, rute: 'Bukittinggi', status: 'Selesai' }),
+  ] });
+  expect(C.driverTrips(d, 'Rahmad', '2026-12')).toEqual({
+    trips: [
+      { tgl: '2026-12-05', jadwal: '10.00 - Pagi', rute: 'Lubuk Sikaping - Padang', armada: 'hiace', pnp: 3, status: 'Selesai' },
+      { tgl: '2026-12-06', jadwal: '17.00 - Sore', rute: 'Padang - Lubuk Sikaping', armada: 'hiace', pnp: 1, status: 'Menunggu' },
+    ],
+    rentals: [{ mulai: '2026-12-10', selesai: '2026-12-13', hari: 3, tujuan: 'Bukittinggi', armada: 'hiace', status: 'Selesai' }],
+    totalTrip: 2, totalPnp: 4, totalHari: 3, fee: 315000,
+  });
+});

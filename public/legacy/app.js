@@ -635,6 +635,7 @@ function renderGaji() {
       '<div class="row-sb"><span class="rl">Sisa</span><span class="rv" style="font-weight:700;color:' + (sisa ? 'var(--dn)' : 'var(--sc)') + '">' + fmtRp(sisa) + '</span></div>' +
       (fees.length ? '<div class="fee-box"><div class="fee-title">Rincian fee belum dibayar</div>' + fees.map(function (f) { return '<div class="fee-item"><span>' + escH(f.tgl) + ' · ' + escH(f.detail) + '</span><span>' + fmtRp(f.jumlah) + '</span></div>'; }).join('') + '<div class="fee-total"><span>Total Fee</span><span>' + fmtRp(fee) + '</span></div></div>' : '<div style="font-size:10px;color:var(--mt);padding:5px 0">Fee muncul otomatis saat setoran disimpan.</div>') +
       '<div style="display:flex;gap:7px;margin-top:8px"><button onclick="openGajiForm(\'' + drv + '\')" style="flex:1;padding:8px;border-radius:7px;background:var(--pr);color:#fff;border:none;font-size:10px;font-weight:600">Atur Gaji Pokok</button><button onclick="bayarGaji(\'' + drv + '\')" style="flex:1;padding:8px;border-radius:7px;background:var(--sc);color:#fff;border:none;font-size:10px;font-weight:600">Bayar Gaji</button></div>' +
+      '<button onclick="openTripReport(\'' + drv + '\', periode())" style="width:100%;margin-top:6px;padding:8px;border-radius:7px;background:#eaf4fb;color:#1a6fa0;border:.5px solid #b5d4f4;font-size:10px;font-weight:600"><i class="ti ti-route"></i> Laporan Trip ' + drv + ' (' + namaPeriode(pr) + ')</button>' +
       '<div class="gaji-rw">' + (rw.length ? rw.map(function (g) { return '<div class="gaji-rw-item"><span style="color:var(--mt)">' + escH(g.tgl) + ' · ' + escH(g.keterangan) + '</span><span style="font-weight:700;color:var(--sc)">' + fmtRp(g.jumlah) + slipBtn(g) + '</span></div>'; }).join('') : '<div style="font-size:10px;color:var(--mt);text-align:center;padding:5px">Belum ada riwayat.</div>') + '</div></div>';
   }).join('');
   $('gaji-total').textContent = fmtRp(tot);
@@ -821,7 +822,8 @@ function renderBulanan() {
     '<div class="sec">Per Supir</div>' + C.DRIVERS.map(function (d) {
       var x = r.perDriver[d], row = function (l, v) { return '<div class="row-sb"><span class="rl">' + l + '</span><span class="rv">' + v + '</span></div>'; };
       return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div class="drv-av ' + avCls(d) + '" style="width:28px;height:28px;font-size:10px">' + ini(d) + '</div><b style="font-size:12px">' + d + '</b></div>' +
-        row('Setoran (kotor)', fmtRp(x.setoran)) + row('Setoran bersih', fmtRp(x.bersih)) + row('Penumpang', x.pnp) + row('Hari rental', x.hari) + row('Fee', fmtRp(x.fee)) + row('Kasbon', fmtRp(x.kasbon)) + row('Gaji dibayar', fmtRp(x.gaji)) + '</div>';
+        row('Setoran (kotor)', fmtRp(x.setoran)) + row('Setoran bersih', fmtRp(x.bersih)) + row('Penumpang', x.pnp) + row('Hari rental', x.hari) + row('Fee', fmtRp(x.fee)) + row('Kasbon', fmtRp(x.kasbon)) + row('Gaji dibayar', fmtRp(x.gaji)) +
+        '<button onclick="openTripReport(\'' + d + '\', \'' + ym + '\')" class="abtn abtn-e" style="font-size:10px;padding:4px 10px;margin-top:6px"><i class="ti ti-route"></i> Laporan trip</button></div>';
     }).join('') +
     '<div class="sec">Pengeluaran per Kategori</div><div class="card">' + (Object.keys(r.lr.pengeluaranByKat).map(function (k) { return '<div class="row-sb"><span class="rl">' + escH(k) + '</span><span class="rv" style="color:var(--dn)">' + fmtRp(r.lr.pengeluaranByKat[k]) + '</span></div>'; }).join('') || '<div class="rl">Tidak ada pengeluaran.</div>') +
     '<div class="divider"></div><div class="row-sb"><b style="font-size:11px">Total</b><b style="color:var(--dn)">' + fmtRp(r.lr.totalPengeluaran) + '</b></div></div>' +
@@ -845,3 +847,14 @@ function exportBulananPDF() {
     .then(function () { T('PDF siap dibagikan'); }, function () { T('PDF batal / gagal dibuat', 'err'); });
 }
 function exportBulananExcel() { var ym = blnYm(); exportExcel(ym + '-01', ym + '-31', 'all'); }
+
+/* ── LAPORAN TRIP SUPIR ── */
+function openTripReport(drv, ym) {
+  var text = C.tripReportText(C.driverTrips(DATA, drv, ym), drv, ym);
+  $('m-title').textContent = 'Laporan Trip ' + drv; $('m-sub').textContent = namaPeriode(ym);
+  $('m-body').innerHTML = '<pre style="white-space:pre-wrap;font-family:inherit;font-size:11px;background:var(--bg);border-radius:8px;padding:10px;margin-bottom:9px;max-height:50vh;overflow:auto">' + escH(text) + '</pre>' +
+    '<button class="btn-pr wa-btn" id="tr-share"><i class="ti ti-brand-whatsapp"></i> Bagikan ke supir (WA)</button>' +
+    '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
+  $('tr-share').onclick = function () { S.shareText(text, 'Laporan trip ' + drv).then(function (r) { if (r === 'copied') T('Laporan trip disalin'); }, function () {}); };
+  $('mov').classList.remove('h');
+}

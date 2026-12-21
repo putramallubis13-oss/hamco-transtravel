@@ -350,3 +350,25 @@ export function tripStatus(data, trip) {
   if (st.includes('Menunggu')) return 'Menunggu';
   return 'Selesai';
 }
+
+// Laporan trip untuk supir: satu baris per trip dalam satu bulan.
+export function driverTrips(data, driver, ym) {
+  const inM = (t) => isStr(t) && t.slice(0, 7) === ym;
+  const mine = data.pesanan.filter((p) => p.driver === driver && p.status !== 'Batal');
+  const groups = new Map();
+  for (const p of mine.filter((x) => x.tipe === 'travel' && inM(x.tgl))) {
+    const k = `${p.tgl}|${p.jadwal}|${p.rute}|${p.armada}`;
+    if (!groups.has(k)) groups.set(k, { tgl: p.tgl, jadwal: p.jadwal, rute: p.rute, armada: p.armada, pnp: 0, st: [] });
+    const g = groups.get(k); g.pnp += num(p.pnp); g.st.push(p.status);
+  }
+  const trips = [...groups.values()].sort((a, b) => (a.tgl + a.jadwal > b.tgl + b.jadwal ? 1 : -1)).map(({ st, ...g }) => ({
+    ...g, status: st.includes('Jalan') ? 'Jalan' : st.includes('Menunggu') ? 'Menunggu' : 'Selesai',
+  }));
+  const rentals = mine.filter((p) => p.tipe === 'rental' && inM(p.mulai)).sort((a, b) => (a.mulai > b.mulai ? 1 : -1))
+    .map((p) => ({ mulai: p.mulai, selesai: p.selesai, hari: num(p.hari), tujuan: p.rute, armada: p.armada, status: p.status }));
+  const done = mine.filter((p) => p.status === 'Selesai' && inM(p.tipe === 'rental' ? p.mulai : p.tgl));
+  return {
+    trips, rentals, totalTrip: trips.length, totalPnp: trips.reduce((a, t) => a + t.pnp, 0), totalHari: rentals.reduce((a, r) => a + r.hari, 0),
+    fee: done.reduce((a, p) => a + feeFor(p), 0),
+  };
+}
