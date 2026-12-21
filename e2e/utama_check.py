@@ -70,6 +70,12 @@ try:
     pg.click('#pesanan-list > div >> nth=0 >> div >> nth=0'); pg.wait_for_timeout(150)
     check(pg.locator('#det-g0 button:text-is("Jalan")').count() == 0 and pg.locator('#det-g0 button:has-text("Jalan semua")').count() == 1, 'no per-passenger Jalan button, one trip button')
     pg.screenshot(path=f'{OUT}/3-pesanan.png')
+    pg.click('#pesanan-list button:has-text("Ganti supir")'); pg.wait_for_selector('#mov:not(.h)')
+    pg.select_option('#gs-drv', 'Saka'); pg.click('#m-body button:has-text("Simpan")'); pg.wait_for_timeout(150)
+    check(pg.evaluate('DATA.pesanan.filter(p=>p.tipe==="travel").every(p=>p.driver==="Saka")'), 'driver of a whole trip can be changed (Rahmad sick → Saka)')
+    pg.click('#pesanan-list > div >> nth=0 >> div >> nth=0'); pg.wait_for_timeout(100)
+    pg.click('#pesanan-list button:has-text("Ganti supir")'); pg.select_option('#gs-drv', 'Rahmad'); pg.click('#m-body button:has-text("Simpan")'); pg.wait_for_timeout(150)
+    pg.click('#pesanan-list > div >> nth=0 >> div >> nth=0'); pg.wait_for_timeout(100)
     pg.click('#pesanan-list button:has-text("Jalan semua")'); pg.wait_for_timeout(150)
     check(pg.evaluate('DATA.pesanan.filter(p=>p.tipe==="travel").every(p=>p.status==="Jalan")'), 'one tap sets the whole trip to Jalan')
     # setoran

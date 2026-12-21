@@ -464,3 +464,32 @@ export function deleteMember(data, id) {
   data.members = (data.members || []).filter((m) => m.id !== id);
   return data.members.length < before;
 }
+
+// ── Ganti supir ──
+// Mengganti supir satu trip travel (semua pesanan yang belum batal). Trip yang sudah ada pesanan Selesai tidak bisa.
+export function changeTripDriver(data, trip, driver) {
+  if (!DRIVERS.includes(driver)) return { ok: false, error: 'INVALID' };
+  const mine = data.pesanan.filter((p) => p.status !== 'Batal' && sameTrip(p, trip));
+  if (!mine.length) return { ok: false, error: 'NOT_FOUND' };
+  if (mine.some((p) => p.status === 'Selesai')) return { ok: false, error: 'TRIP_DONE' };
+  const ids = new Set(mine.map((p) => p.id));
+  for (const p of data.pesanan) {
+    if (ids.has(p.id) || p.status === 'Batal' || p.driver !== driver) continue;
+    if (p.tipe === 'travel' && p.tgl === trip.tgl && p.jadwal === trip.jadwal) return { ok: false, error: 'DRIVER_BUSY' };
+    if (p.tipe === 'rental' && aktif(p) && datesOf(p).includes(trip.tgl)) return { ok: false, error: 'RENTAL_ACTIVE' };
+  }
+  for (const p of mine) p.driver = driver;
+  return { ok: true, ids: mine.map((p) => p.id) };
+}
+
+export function changeRentalDriver(data, id, driver) {
+  const r = data.pesanan.find((p) => p.id === id && p.tipe === 'rental');
+  if (!r || !DRIVERS.includes(driver)) return { ok: false, error: 'INVALID' };
+  if (r.status === 'Selesai' || r.status === 'Batal') return { ok: false, error: 'TRIP_DONE' };
+  const range = datesOf(r);
+  const busy = data.pesanan.some((p) => p.id !== id && p.driver === driver && (p.tipe === 'rental' ? aktif(p) : p.status !== 'Batal') &&
+    datesOf(p).some((x) => range.includes(x)));
+  if (busy) return { ok: false, error: 'DRIVER_BUSY' };
+  r.driver = driver;
+  return { ok: true };
+}

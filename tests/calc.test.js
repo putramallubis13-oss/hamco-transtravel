@@ -342,3 +342,33 @@ test('driverTrips: one line per trip for a driver and month, rentals, totals, fe
     totalTrip: 2, totalPnp: 4, totalHari: 3, fee: 315000,
   });
 });
+
+test('changeTripDriver swaps the driver of every live order in one trip', () => {
+  const d = D({ pesanan: [T({ id: 'a', seats: [1] }), T({ id: 'b', seats: [2], status: 'Jalan' }), T({ id: 'x', seats: [3], status: 'Batal' }),
+    T({ id: 'o', jadwal: '17.00 - Sore', seats: [1] })] });
+  const trip = { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '10.00 - Pagi', armada: 'hiace' };
+  expect(C.changeTripDriver(d, trip, 'Saka')).toEqual({ ok: true, ids: ['a', 'b'] });
+  expect(d.pesanan.map((p) => p.driver)).toEqual(['Saka', 'Saka', 'Rahmad', 'Rahmad']);
+  expect(C.tripDriver(d, trip)).toBe('Saka');
+});
+
+test('changeTripDriver refuses a busy driver, a finished trip, or an unknown driver', () => {
+  const trip = { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '10.00 - Pagi', armada: 'hiace' };
+  const busy = D({ pesanan: [T({ id: 'a' }), T({ id: 'k', rute: 'Padang - Lubuk Sikaping', armada: 'hyundai', driver: 'Saka' })] });
+  expect(C.changeTripDriver(busy, trip, 'Saka').error).toBe('DRIVER_BUSY');
+  const rent = D({ pesanan: [T({ id: 'a' }), R({ id: 'r', driver: 'Saka', mulai: '2026-12-23', selesai: '2026-12-25' })] });
+  expect(C.changeTripDriver(rent, trip, 'Saka').error).toBe('RENTAL_ACTIVE');
+  const done = D({ pesanan: [T({ id: 'a', status: 'Selesai' })] });
+  expect(C.changeTripDriver(done, trip, 'Saka').error).toBe('TRIP_DONE');
+  expect(C.changeTripDriver(D({ pesanan: [T({ id: 'a' })] }), trip, 'Budi').error).toBe('INVALID');
+});
+
+test('changeRentalDriver checks the new driver is free on those dates', () => {
+  const d = D({ pesanan: [R({ id: 'r', driver: 'Saka' }), T({ id: 't', tgl: '2026-12-27' })] });
+  expect(C.changeRentalDriver(d, 'r', 'Rahmad').error).toBe('DRIVER_BUSY');
+  d.pesanan[1].tgl = '2026-12-30';
+  expect(C.changeRentalDriver(d, 'r', 'Rahmad')).toEqual({ ok: true });
+  expect(d.pesanan[0].driver).toBe('Rahmad');
+  d.pesanan[0].status = 'Selesai';
+  expect(C.changeRentalDriver(d, 'r', 'Saka').error).toBe('TRIP_DONE');
+});

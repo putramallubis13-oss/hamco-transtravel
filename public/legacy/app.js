@@ -337,6 +337,7 @@ function renderP() {
       '<span style="display:flex;gap:5px">' +
       (st === 'Menunggu' ? '<button class="abtn abtn-j" style="font-size:10px;padding:4px 10px" onclick="tripStatusBtn(\'' + escH(k) + '\',\'Jalan\')">Jalan semua</button>' : '') +
       (st === 'Menunggu' || st === 'Jalan' ? '<button class="abtn abtn-s" style="font-size:10px;padding:4px 10px" onclick="tripStatusBtn(\'' + escH(k) + '\',\'Selesai\')">Selesai semua</button>' : '') +
+      (st === 'Menunggu' || st === 'Jalan' ? '<button class="abtn" style="font-size:10px;padding:4px 10px" onclick="gantiSupirTrip(\'' + escH(k) + '\')"><i class="ti ti-steering-wheel"></i> Ganti supir</button>' : '') +
       '<button class="abtn abtn-e" style="font-size:9px;padding:4px 10px" onclick="shareManifest(\'' + escH(k) + '\')"><i class="ti ti-share"></i> Daftar</button></span></div></div></div>';
   });
   data.filter(function (p) { return p.tipe === 'rental'; }).sort(function (a, b) { return b.mulai > a.mulai ? 1 : -1; }).forEach(function (p) {
@@ -353,6 +354,7 @@ function renderP() {
       (act ? '<button class="abtn abtn-e" style="font-size:9px;padding:3px 9px" onclick="openEdit(\'' + p.id + '\')">Edit</button>' : '') +
       (p.status === 'Menunggu' ? '<button class="abtn abtn-j" style="font-size:9px;padding:3px 9px" onclick="setStatus(\'' + p.id + '\',\'Jalan\')">Jalan</button>' : '') +
       (p.status === 'Jalan' ? '<button class="abtn abtn-s" style="font-size:9px;padding:3px 9px" onclick="setStatus(\'' + p.id + '\',\'Selesai\')">Selesai</button>' : '') +
+      (act ? '<button class="abtn" style="font-size:9px;padding:3px 9px" onclick="gantiSupirRental(\'' + p.id + '\')">Ganti supir</button>' : '') +
       '</div></div></div>';
   });
   el.innerHTML = html;
@@ -954,4 +956,36 @@ function htBack() {
   if (!$('pin-screen').classList.contains('h')) { S.exitApp && S.exitApp(); return; }
   if (!$('pg-dashboard').classList.contains('active')) { SW('dashboard'); return; }
   confirmM('Keluar dari aplikasi?', 'Semua data sudah tersimpan di HP.', 'Keluar', function () { S.exitApp && S.exitApp(); });
+}
+
+/* ── GANTI SUPIR ── */
+var GANTI_ERR = { DRIVER_BUSY: 'Supir itu sudah bertugas di trip atau rental lain di waktu yang sama.', RENTAL_ACTIVE: 'Supir itu sedang rental di tanggal ini.', TRIP_DONE: 'Trip ini sudah Selesai, supir tidak bisa diganti.', INVALID: 'Pilihan supir tidak valid.', NOT_FOUND: 'Trip tidak ditemukan.' };
+function gantiSupirForm(title, now, onSave) {
+  $('m-title').textContent = title; $('m-sub').textContent = 'Supir sekarang: ' + now;
+  $('m-body').innerHTML = '<div class="fg"><div class="fl">Supir pengganti</div><select class="fi" id="gs-drv">' + C.DRIVERS.map(function (d) { return '<option' + (d === now ? ' disabled' : ' selected') + '>' + d + '</option>'; }).join('') + '</select></div>' +
+    '<div style="font-size:10px;color:var(--mt);margin-bottom:6px">Fee supir mengikuti supir yang tercatat saat setoran.</div><button class="btn-pr" id="gs-save">Simpan</button>';
+  $('gs-save').onclick = function () { onSave($('gs-drv').value); };
+  $('mov').classList.remove('h');
+}
+function gantiSupirTrip(k) {
+  var t = tripFromKey(k);
+  if (lockedOn(t.tgl)) { lockMsg(t.tgl); return; }
+  var now = C.tripDriver(DATA, t);
+  gantiSupirForm('Ganti supir trip ' + t.tgl + ' ' + t.jadwal, now, function (drv) {
+    var r = C.changeTripDriver(DATA, t, drv);
+    if (!r.ok) { T(GANTI_ERR[r.error] || 'Gagal', 'err'); return; }
+    addLog('pesanan', 'Supir trip diganti ' + now + ' → ' + drv, t.tgl + ' ' + t.jadwal + ' · ' + carName(t.armada), '#e8a020'); persist();
+    closeM(); renderP(); onTripChange(); T('Supir trip diganti ke ' + drv);
+  });
+}
+function gantiSupirRental(id) {
+  var p = DATA.pesanan.find(function (x) { return x.id === id; }); if (!p) return;
+  if (lockedOn(p.mulai)) { lockMsg(p.mulai); return; }
+  var now = p.driver;
+  gantiSupirForm('Ganti supir rental ' + p.id, now, function (drv) {
+    var r = C.changeRentalDriver(DATA, id, drv);
+    if (!r.ok) { T(GANTI_ERR[r.error] || 'Gagal', 'err'); return; }
+    addLog('pesanan', 'Supir rental diganti ' + now + ' → ' + drv, p.id, '#e8a020'); persist();
+    closeM(); renderP(); T('Supir rental diganti ke ' + drv);
+  });
 }
