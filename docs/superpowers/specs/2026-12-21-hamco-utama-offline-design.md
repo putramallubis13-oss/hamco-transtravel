@@ -1,0 +1,57 @@
+# Desain v2: Hamco Trans Utama, versi offline
+
+Tanggal: 2026-12-21. Desain ini menggantikan desain aplikasi pemesanan kursi (v1) sebagai isi APK.
+
+## Tujuan
+Membuat ulang sistem di `hamco_trans_utama.html` milik pemilik supaya berjalan **sepenuhnya offline**
+di satu HP admin. Supabase dan APK Driver tidak dipakai. Hasilnya tetap berupa APK.
+
+Tampilan dan susunan tab mengikuti file pemilik, kecuali bagian yang diubah di bawah.
+
+## Keputusan pemilik
+- **Armada:** Hiace (9 kursi) dan Hyundai (7 kursi). **Supir:** Rahmad dan Saka. Plat nomor belum diketahui.
+- **Denah kursi** (supir di kanan):
+  - Hiace: `[1][2,3][4,5,6][7,8,9]`
+  - Hyundai: `[1][2,3][4,5][6,7]`
+- **Rute:** hanya Lubuk Sikaping ⇄ Padang, jam 10.00 dan 17.00.
+- **Travel:** tidak ada harga, diskon mahasiswa, atau tambahan bandara.
+- **Rental:** tetap ada, tapi tanpa uang saat dipesan (tanpa DP, minyak, atau luar Sumbar). Uangnya dihitung saat setoran.
+- **Setoran:** diisi admin sendiri dan langsung dihitung (tanpa langkah Menunggu/Konfirmasi). Setoran memuat:
+  - pesanan yang dicakup
+  - jumlah kotor
+  - potongan biaya perjalanan
+  - jumlah bersih
+- **Pendapatan = setoran.** Laba rugi = setoran − pengeluaran. Gaji dan kasbon tercatat sebagai pengeluaran.
+- **Fee supir:** travel Rp 5.000 per penumpang; rental Rp 100.000 per hari (angka dari file pemilik).
+- **Fitur dari file yang tetap ada:**
+  - login PIN (awal 1234; PIN baru tetap tersimpan)
+  - gaji pokok, BPJS, angsuran, potongan, dan kasbon
+  - pengeluaran
+  - kunci laporan
+  - kas fisik
+  - log aktivitas
+  - riwayat
+  - export Excel dan PDF
+- **Fitur dari file yang dihapus:**
+  - servis dan odometer
+  - piutang (tidak ada uang di rental)
+  - tab Armada
+  - langkah konfirmasi setoran
+
+## Keputusan pembuat (Claude)
+- **Supir per trip:** admin memilih mobil, lalu supirnya. Usulan awal: Hiace→Rahmad, Hyundai→Saka. Kalau trip itu (tanggal + rute + jam + mobil) sudah punya penumpang, supirnya mengikuti supir trip itu.
+- **Bentrok jadwal:** satu mobil atau satu supir tidak boleh ada di dua trip pada tanggal dan jam yang sama. Supir yang sedang rental aktif juga tidak bisa dapat travel pada tanggal itu. Kursi yang terisi dihitung per tanggal + rute + **jam** + mobil. File lama tidak membedakan jam, dan itu bug.
+- **Gaji bersih** dihitung dengan satu rumus di semua layar: pokok + fee belum dibayar − potongan − BPJS − angsuran − kasbon sejak gaji terakhir. File lama memakai rumus yang berbeda di layar Bayar Gaji.
+- **Fitur dari aplikasi v1 yang dipertahankan:**
+  - kirim tiket WhatsApp tanpa harga
+  - bagikan daftar penumpang per trip
+  - cadangan mingguan otomatis, bagikan cadangan, dan pulihkan
+  - penyimpanan aman
+- **Export di HP:**
+  - Excel: file `.xls` (format tabel HTML seperti di file) yang dibagikan lewat menu Bagikan.
+  - PDF: dibuat offline dengan jsPDF lalu dibagikan.
+  - Di browser keduanya diunduh.
+- **Offline:** ikon Tabler dibundel ke dalam aplikasi. Supabase dan XLSX (tidak terpakai) dihapus.
+
+## Bukan sasaran
+Sinkron antar-HP, APK Driver, harga tiket, dan servis kendaraan.
