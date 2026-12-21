@@ -933,7 +933,7 @@ function memberHint() {
 function editMember(id) {
   var m = memberOf(id); if (!m) return;
   $('m-title').textContent = 'Edit member'; $('m-sub').textContent = m.id;
-  $('m-body').innerHTML = '<div class="fg"><div class="fl">Nama</div><input class="fi" id="me-nama" value="' + escH(m.nama) + '"></div>' +
+  $('m-body').innerHTML = '<div class="fg"><div class="fl">Nama lengkap</div><input class="fi" id="me-nama" value="' + escH(m.nama) + '"></div>' +
     '<div class="fg"><div class="fl">No. HP</div><input class="fi" type="tel" id="me-hp" value="' + escH(m.hp) + '"></div>' +
     '<div style="font-size:10px;color:var(--mt);margin-bottom:6px">Kalau No. HP diganti, pesanan lama member ini ikut pindah ke nomor baru supaya hitungannya tidak hilang.</div>' +
     '<button class="btn-pr" id="me-save">Simpan</button><button class="btn-dn" id="me-del">Hapus member</button>';
