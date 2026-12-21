@@ -1,0 +1,45 @@
+// Jembatan antara aplikasi (public/legacy/app.js) dan fitur HP: penyimpanan, cadangan, berbagi, WhatsApp.
+import './legacy/style.css';
+import './legacy/icons.css';
+import { Capacitor } from '@capacitor/core';
+import * as calc from './legacy/calc.js';
+import { ticketText, manifestText } from './legacy/texts.js';
+import { buildLrPdf } from './legacy/pdf.js';
+import { normalizePhone, formatDateId } from './domain/text.js';
+import { shouldAutoBackup, isShareReminderDue } from './domain/backup.js';
+import { loadStateWithStatus, saveState } from './platform/persist.js';
+import { openWhatsApp, shareText, writeAutoBackup, shareBackup, shareFile, sharePdf, ensureStoragePermission } from './platform/device.js';
+
+window.HTCalc = { ...calc, ticketText, manifestText, normalizePhone, formatDateId };
+
+window.HTStore = {
+  isNative: Capacitor.isNativePlatform(),
+  async load() {
+    try {
+      const { state, corrupt } = await loadStateWithStatus();
+      return { data: state, corrupt };
+    } catch {
+      return { data: calc.emptyData(), corrupt: true };
+    }
+  },
+  save: (data) => saveState(data),
+  // Cadangan mingguan otomatis (hanya di HP). Mengembalikan nama file atau null.
+  async autoBackupIfDue(data) {
+    if (!Capacitor.isNativePlatform() || !shouldAutoBackup(data)) return null;
+    if (!(await ensureStoragePermission())) throw new Error('Izin penyimpanan ditolak.');
+    return writeAutoBackup(data);
+  },
+  async backupNow(data) {
+    if (!(await ensureStoragePermission())) throw new Error('Izin penyimpanan ditolak.');
+    return writeAutoBackup(data);
+  },
+  shareBackup: (data) => shareBackup(data),
+  parseBackup: (text) => calc.parseBackup(text),
+  shareReminderDue: (meta) => isShareReminderDue(meta),
+  shareFile,
+  sharePdf: (name, lr, meta) => sharePdf(name, buildLrPdf(lr, meta)),
+  openWhatsApp,
+  shareText,
+};
+
+window.dispatchEvent(new Event('ht-ready'));

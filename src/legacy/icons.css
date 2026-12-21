@@ -1,0 +1,28 @@
+/* Dibuat oleh tools/make-icons.mjs — Tabler Icons 2.44.0 (MIT) */
+@font-face{font-family:"tabler-icons";font-style:normal;font-weight:400;src:url("@tabler/icons-webfont/fonts/tabler-icons.woff2") format("woff2")}
+.ti{font-family:"tabler-icons"!important;speak:none;font-style:normal;font-weight:normal;font-variant:normal;text-transform:none;line-height:1;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.ti-alert-circle:before{content:"\ea05"}
+.ti-alert-triangle:before{content:"\ea06"}
+.ti-backspace:before{content:"\ea2d"}
+.ti-brand-whatsapp:before{content:"\ec74"}
+.ti-cash:before{content:"\ea55"}
+.ti-chart-bar:before{content:"\ea59"}
+.ti-clock:before{content:"\ea70"}
+.ti-coin:before{content:"\eb82"}
+.ti-device-mobile:before{content:"\ea8a"}
+.ti-file-invoice:before{content:"\eb67"}
+.ti-file-spreadsheet:before{content:"\f03e"}
+.ti-file-type-pdf:before{content:"\fb10"}
+.ti-history:before{content:"\ebea"}
+.ti-inbox:before{content:"\eac4"}
+.ti-layout-dashboard:before{content:"\f02c"}
+.ti-list-check:before{content:"\eb6a"}
+.ti-lock-open:before{content:"\eae1"}
+.ti-logout:before{content:"\eba8"}
+.ti-map-pin:before{content:"\eae8"}
+.ti-plus:before{content:"\eb0b"}
+.ti-scissors:before{content:"\eb1b"}
+.ti-share:before{content:"\eb21"}
+.ti-shield-check:before{content:"\eb22"}
+.ti-steering-wheel:before{content:"\ec7b"}
+.ti-wallet:before{content:"\eb75"}

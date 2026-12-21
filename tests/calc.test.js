@@ -179,3 +179,17 @@ test('backup rejects two orders on the same seat of one trip', () => {
   const d = D({ pesanan: [T(), T({ id: 'x', seats: [1] })] });
   expect(C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: d })).ok).toBe(false);
 });
+
+test('gaji pokok is owed once per periode: paying for 2026-12 removes it from the 2026-12 total', () => {
+  const d = payroll();
+  d.gaji_rw = [{ id: 'GJ-9', driver: 'Saka', jumlah: 2700000, tgl: '2026-12-20', periode: '2026-12', created_at: '2026-12-20T10:00:00.000Z' }];
+  d.gaji_comp.Saka.dibayar = 0;
+  d.fee_log.forEach((f) => { if (f.driver === 'Saka') f.paid = true; });
+  d.kasbon = d.kasbon.filter((k) => k.driver !== 'Saka');
+  expect(C.gajiNet(d, 'Saka', '2026-12')).toBe(0);
+  expect(C.gajiSisa(d, 'Saka', '2026-12')).toBe(0);
+  expect(C.gajiNet(d, 'Saka', '2027-01')).toBe(2500000);
+  // new fee after payment is still owed in the same periode
+  d.fee_log.push({ id: 'FE-9', driver: 'Saka', jumlah: 5000, paid: false });
+  expect(C.gajiSisa(d, 'Saka', '2026-12')).toBe(5000);
+});

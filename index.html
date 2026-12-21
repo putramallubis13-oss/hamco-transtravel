@@ -1,14 +1,375 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b5d3b">
+<meta charset="UTF-8">
+<meta name="theme-color" content="#1a3a5c">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
 <title>Hamco Trans</title>
-<meta name="claude:search" content="Aplikasi pemesanan kursi travel Hamco Trans rute Lubuk Sikaping dan Padang. Admin memilih tanggal dan trip, mengatur mobil dan supir, lalu mengetuk kursi di denah untuk mencatat penumpang. Tampilan ponsel hijau dengan denah kursi Hiace dan Hyundai.">
+<meta name="claude:search" content="Aplikasi manajemen travel Hamco Trans yang berjalan tanpa internet. Admin masuk dengan PIN, mencatat pesanan travel dengan denah kursi dan rental, mengisi setoran supir, menghitung fee dan gaji, mencatat pengeluaran, dan melihat laporan laba rugi. Tampilan ponsel biru tua dengan aksen kuning dan tab di bagian atas.">
+<script type="module" src="./src/bridge.js"></script>
 </head>
 <body>
-<div id="app"></div>
-<script type="module" src="./src/main.js"></script>
+
+<div id="pin-screen" class="pin-screen">
+  <img src="./logo.jpg" alt="Hamco Trans" style="height:70px;width:auto;border-radius:12px;background:#fff;padding:6px;margin-bottom:8px">
+  <div style="color:#fff;font-size:14px;font-weight:600;margin-bottom:3px">HAMCO TRANS</div>
+  <div style="color:rgba(255,255,255,.55);font-size:10px;margin-bottom:22px">Sistem Manajemen Internal · Offline</div>
+  <div class="pin-dots"><div class="pin-dot" id="d0"></div><div class="pin-dot" id="d1"></div><div class="pin-dot" id="d2"></div><div class="pin-dot" id="d3"></div></div>
+  <div class="pin-pad">
+    <button class="pin-btn" onclick="pinI('1')">1</button><button class="pin-btn" onclick="pinI('2')">2</button><button class="pin-btn" onclick="pinI('3')">3</button>
+    <button class="pin-btn" onclick="pinI('4')">4</button><button class="pin-btn" onclick="pinI('5')">5</button><button class="pin-btn" onclick="pinI('6')">6</button>
+    <button class="pin-btn" onclick="pinI('7')">7</button><button class="pin-btn" onclick="pinI('8')">8</button><button class="pin-btn" onclick="pinI('9')">9</button>
+    <button class="pin-btn" onclick="pinI('0')">0</button>
+    <button class="pin-btn" onclick="pinD()" aria-label="Hapus"><i class="ti ti-backspace"></i></button>
+  </div>
+  <div class="pin-err" id="pin-err"></div>
+  <div style="color:rgba(255,255,255,.35);font-size:10px;margin-top:12px" id="pin-hint">PIN awal: 1234</div>
+</div>
+
+<div class="frame">
+<div class="topbar">
+  <div style="display:flex;align-items:center;gap:7px">
+    <div class="logo-box">HT</div>
+    <div><div style="font-size:13px;font-weight:600">HAMCO TRANS</div>
+    <div style="display:flex;align-items:center;gap:5px"><div style="font-size:9px;opacity:.6">Manajemen</div><span id="sync-status" class="sync-badge ok"><i class="ti ti-device-mobile" style="font-size:10px"></i>Offline</span></div></div>
+  </div>
+  <button onclick="logout()" aria-label="Keluar" style="background:rgba(255,255,255,.1);border:none;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer"><i class="ti ti-logout" style="font-size:14px;color:#fff"></i></button>
+</div>
+<div class="session-bar" id="session-bar" style="display:none">
+  <span><i class="ti ti-clock" style="margin-right:4px"></i>Sesi berakhir dalam <strong id="session-timer">30:00</strong></span>
+  <button onclick="resetSession()" style="background:rgba(255,255,255,.2);border:none;border-radius:5px;color:#fff;padding:2px 8px;font-size:9px;cursor:pointer">Perpanjang</button>
+</div>
+<div class="tabs">
+  <div class="tab active" data-pg="dashboard" onclick="SW('dashboard')"><i class="ti ti-layout-dashboard"></i>Beranda</div>
+  <div class="tab" data-pg="pesanan" onclick="SW('pesanan')"><i class="ti ti-list-check"></i>Pesanan</div>
+  <div class="tab" data-pg="tambah" onclick="SW('tambah')"><i class="ti ti-plus"></i>Tambah</div>
+  <div class="tab" data-pg="setoran" onclick="SW('setoran')"><i class="ti ti-cash"></i>Setoran</div>
+  <div class="tab" data-pg="laporan" onclick="SW('laporan')"><i class="ti ti-chart-bar"></i>Laporan</div>
+  <div class="tab" data-pg="gaji" onclick="SW('gaji')"><i class="ti ti-wallet"></i>Gaji</div>
+  <div class="tab" data-pg="riwayat" onclick="SW('riwayat')"><i class="ti ti-history"></i>Riwayat</div>
+  <div class="tab" data-pg="kontrol" onclick="SW('kontrol')"><i class="ti ti-shield-check"></i>Kontrol</div>
+</div>
+
+<!-- BERANDA -->
+<div id="pg-dashboard" class="pg active">
+  <div id="backup-banner"></div>
+  <div class="banner">
+    <div style="font-size:9px;opacity:.7">Total Setoran Bulan Ini</div>
+    <div style="font-size:22px;font-weight:700;color:var(--ac);margin:3px 0 2px" id="db-tot">Rp 0</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:3px">
+      <div><div style="font-size:8px;opacity:.7">Rahmad</div><div style="font-size:10px;font-weight:700;color:var(--ac)" id="db-rd">Rp 0</div></div>
+      <div><div style="font-size:8px;opacity:.7">Saka</div><div style="font-size:10px;font-weight:700;color:#2ecc71" id="db-sk">Rp 0</div></div>
+      <div><div style="font-size:8px;opacity:.7">Laba Bersih</div><div style="font-size:10px;font-weight:700;color:#2ecc71" id="db-laba">Rp 0</div></div>
+    </div>
+  </div>
+  <div class="sg">
+    <div class="st"><div class="slbl">Pesanan Aktif</div><div class="sv a" id="db-aktif">0</div></div>
+    <div class="st"><div class="slbl">Penumpang Bulan Ini</div><div class="sv b" id="db-pnp">0</div></div>
+    <div class="st"><div class="slbl">Fee Supir (belum dibayar)</div><div class="sv g" id="db-fee">Rp 0</div></div>
+    <div class="st"><div class="slbl">Pengeluaran Bulan Ini</div><div class="sv r" id="db-biaya">Rp 0</div></div>
+  </div>
+  <div class="sec">Aksi Cepat</div>
+  <div class="quick">
+    <div class="qb" onclick="SW('tambah')"><div class="qi" style="background:#eaf4fb"><i class="ti ti-plus" style="color:#2980b9"></i></div><div class="ql">Pesanan Baru</div></div>
+    <div class="qb" onclick="SW('setoran')"><div class="qi" style="background:#eafaf1"><i class="ti ti-cash" style="color:#27ae60"></i></div><div class="ql">Input Setoran</div></div>
+    <div class="qb" onclick="SW('laporan')"><div class="qi" style="background:#faeeda"><i class="ti ti-chart-bar" style="color:#854F0B"></i></div><div class="ql">Laporan</div></div>
+    <div class="qb" onclick="SW('gaji')"><div class="qi" style="background:#fdecea"><i class="ti ti-wallet" style="color:#e74c3c"></i></div><div class="ql">Penggajian</div></div>
+  </div>
+  <div class="sec">Log Terbaru</div>
+  <div class="card" id="db-log"></div>
+</div>
+
+<!-- PESANAN -->
+<div id="pg-pesanan" class="pg">
+  <div class="filter-box">
+    <div class="fg" style="margin-bottom:7px"><input class="fi" type="text" id="fil-cari" placeholder="Cari nama / no HP / kode pesanan..." oninput="renderP()"></div>
+    <div class="filter-grid">
+      <div><div class="fl" style="margin-bottom:3px">Tanggal</div><input class="fi" type="date" id="fil-tgl" onchange="renderP()"></div>
+      <div><div class="fl" style="margin-bottom:3px">Supir</div><select class="fi" id="fil-drv" onchange="renderP()"><option value="">Semua</option><option>Rahmad</option><option>Saka</option></select></div>
+    </div>
+    <div class="filter-row" id="fil-status" style="margin-top:7px;margin-bottom:0">
+      <div class="fbtn active" onclick="setFS('',this)">Aktif</div>
+      <div class="fbtn" onclick="setFS('Menunggu',this)">Menunggu</div>
+      <div class="fbtn" onclick="setFS('Jalan',this)">Jalan</div>
+      <div class="fbtn" onclick="setFS('Selesai',this)">Selesai</div>
+      <div class="fbtn" onclick="setFS('Batal',this)">Batal</div>
+    </div>
+  </div>
+  <div id="pesanan-list"></div>
+</div>
+
+<!-- TAMBAH -->
+<div id="pg-tambah" class="pg">
+  <div class="sec">Pesanan Baru</div>
+  <div class="tbtn-row"><div class="tbtn active" id="tb-tv" onclick="swType('travel')">Travel</div><div class="tbtn" id="tb-rt" onclick="swType('rental')">Rental</div></div>
+  <div id="f-travel">
+    <div class="fg"><div class="fl">Nama Pemesan *</div>
+      <div style="position:relative">
+        <input class="fi" id="f-nama" type="text" placeholder="Nama lengkap" autocomplete="off" oninput="showAC('f-nama','f-hp','ac-tv')">
+        <div id="ac-tv" class="ac-box" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:.5px solid var(--bd);border-radius:0 0 8px 8px;box-shadow:0 4px 12px rgba(0,0,0,.1);z-index:50;max-height:160px;overflow-y:auto"></div>
+      </div>
+    </div>
+    <div class="fg"><div class="fl">No. HP</div><input class="fi" id="f-hp" type="tel" placeholder="08xx-xxxx-xxxx"></div>
+    <div class="filter-grid" style="margin-bottom:7px">
+      <div class="fg" style="margin:0"><div class="fl">Rute *</div><select class="fi" id="f-rute" onchange="onTripChange()"><option>Lubuk Sikaping - Padang</option><option>Padang - Lubuk Sikaping</option></select></div>
+      <div class="fg" style="margin:0"><div class="fl">Jadwal *</div><select class="fi" id="f-jadwal" onchange="onTripChange()"><option>10.00 - Pagi</option><option>17.00 - Sore</option></select></div>
+    </div>
+    <div class="fg"><div class="fl">Tanggal *</div><input class="fi" id="f-tgl" type="date" onchange="onTripChange()"></div>
+    <div class="atabs">
+      <div class="atab active" id="at-hiace" onclick="swArm('hiace')"><div>Hiace 9 Kursi</div><div style="font-size:8px;opacity:.75;margin-top:1px" id="at-hiace-sub">Rahmad</div></div>
+      <div class="atab" id="at-hyundai" onclick="swArm('hyundai')"><div>Hyundai 7 Kursi</div><div style="font-size:8px;opacity:.75;margin-top:1px" id="at-hyundai-sub">Saka</div></div>
+    </div>
+    <div class="fg"><div class="fl">Supir *</div><select class="fi" id="f-drv" onchange="onTripChange()"><option>Rahmad</option><option>Saka</option></select></div>
+    <div class="conflict-box" id="conflict-box"><i class="ti ti-alert-circle" style="font-size:14px;flex-shrink:0"></i><div id="conflict-msg"></div></div>
+    <div class="sp">
+      <div class="sph"><div style="font-size:11px;font-weight:600" id="sp-title">Hiace - Rahmad</div><div style="font-size:9px;color:var(--mt)" id="sp-cnt">0 dipilih</div></div>
+      <div class="bus">
+        <div class="bus-front"><div style="font-size:8px;color:var(--mt);font-weight:600">DEPAN</div><div class="wheel"><i class="ti ti-steering-wheel" style="font-size:12px;color:#fff"></i></div></div>
+        <div class="srows" id="sg"></div>
+        <div class="sleg"><div class="sleg-i"><div class="sleg-b" style="background:#eaf4fb;border-color:#b5d4f4"></div>Tersedia</div><div class="sleg-i"><div class="sleg-b" style="background:var(--pr);border-color:var(--pr)"></div>Dipilih</div><div class="sleg-i"><div class="sleg-b" style="background:#fdecea;border-color:#F09595"></div>Terisi</div></div>
+      </div>
+      <div class="ssel" id="ssel" style="display:none"><div><div style="font-size:9px;color:rgba(255,255,255,.7)">Kursi</div><div style="font-size:11px;font-weight:700;color:var(--ac)" id="ssel-t">-</div></div><div style="text-align:right"><div style="font-size:9px;color:rgba(255,255,255,.7)">Jml</div><div style="font-size:11px;font-weight:700;color:var(--ac)" id="ssel-c">0</div></div></div>
+    </div>
+    <div class="fg"><div class="fl">Catatan</div><textarea class="fi" id="f-cat" rows="2" placeholder="Catatan, titik jemput..."></textarea></div>
+    <button class="btn-pr" id="btn-simpan" onclick="simpan()">Simpan Pesanan</button>
+  </div>
+  <div id="f-rental" style="display:none">
+    <div class="fg"><div class="fl">Nama Penyewa *</div>
+      <div style="position:relative">
+        <input class="fi" id="r-nama" type="text" placeholder="Nama lengkap" autocomplete="off" oninput="showAC('r-nama','r-hp','ac-rt')">
+        <div id="ac-rt" class="ac-box" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:.5px solid var(--bd);border-radius:0 0 8px 8px;box-shadow:0 4px 12px rgba(0,0,0,.1);z-index:50;max-height:160px;overflow-y:auto"></div>
+      </div>
+    </div>
+    <div class="fg"><div class="fl">No. HP</div><input class="fi" id="r-hp" type="tel" placeholder="08xx"></div>
+    <div class="filter-grid" style="margin-bottom:7px">
+      <div class="fg" style="margin:0"><div class="fl">Mobil</div><select class="fi" id="r-arm" onchange="onRentalArm()"><option value="hiace">Hiace 9</option><option value="hyundai">Hyundai 7</option></select></div>
+      <div class="fg" style="margin:0"><div class="fl">Supir</div><select class="fi" id="r-drv" onchange="cekKonflikR()"><option>Rahmad</option><option>Saka</option></select></div>
+    </div>
+    <div class="filter-grid" style="margin-bottom:7px">
+      <div class="fg" style="margin:0"><div class="fl">Tanggal Mulai *</div><input class="fi" id="r-mul" type="date" onchange="cekKonflikR()"></div>
+      <div class="fg" style="margin:0"><div class="fl">Tanggal Selesai *</div><input class="fi" id="r-sel" type="date" onchange="cekKonflikR()"></div>
+    </div>
+    <div class="conflict-box" id="conflict-box-r"><i class="ti ti-alert-circle" style="font-size:14px;flex-shrink:0"></i><div id="conflict-msg-r"></div></div>
+    <div class="fg"><div class="fl">Tujuan Rental *</div><input class="fi" id="r-rute" type="text" placeholder="Contoh: Lubuk Sikaping - Medan"></div>
+    <div class="fg"><div class="fl">Catatan</div><textarea class="fi" id="r-cat" rows="2"></textarea></div>
+    <div style="font-size:10px;color:var(--mt);margin-bottom:6px">Uang rental dicatat saat setoran. Fee supir Rp 100.000/hari.</div>
+    <button class="btn-ac" id="btn-simpan-r" onclick="simpanR()">Simpan Rental</button>
+  </div>
+</div>
+
+<!-- SETORAN -->
+<div id="pg-setoran" class="pg">
+  <div style="background:#eaf4fb;border:.5px solid #b5d4f4;border-radius:9px;padding:9px 11px;margin-bottom:10px;font-size:10px;color:#1a3a5c;line-height:1.5"><strong>Input setoran supir.</strong> Pilih pesanan yang disetor, isi pendapatan dan potongan biaya. Fee supir dihitung otomatis.</div>
+  <div class="card">
+    <div class="filter-grid">
+      <div class="fg"><div class="fl">Supir</div><select class="fi" id="st-drv" onchange="renderSetorForm()"><option>Rahmad</option><option>Saka</option></select></div>
+      <div class="fg"><div class="fl">Tanggal</div><input class="fi" type="date" id="st-tgl" onchange="renderSetorForm()"></div>
+    </div>
+    <div class="tbtn-row" style="margin-bottom:7px"><div class="tbtn active" id="st-tv" onclick="swStTipe('travel')">Travel</div><div class="tbtn" id="st-rt" onclick="swStTipe('rental')">Rental</div></div>
+    <div class="fl" style="margin-bottom:4px">Pesanan yang disetor</div>
+    <div id="st-pick"></div>
+    <div class="fg"><div class="fl">Pendapatan / uang terkumpul (Rp) *</div><input class="fi" type="number" inputmode="numeric" id="st-kotor" oninput="hitSetor()"></div>
+    <div class="fl" style="margin-bottom:4px">Potongan biaya perjalanan (BBM, tol, makan…)</div>
+    <div id="st-biaya"></div>
+    <button type="button" class="abtn abtn-e" style="font-size:10px;padding:4px 10px;margin-bottom:8px" onclick="addBiayaRow()">+ Tambah biaya</button>
+    <div class="dp-summary" id="st-sum">
+      <div class="dp-row"><span class="dp-lbl">Pendapatan</span><span class="dp-val" id="st-s-kotor">Rp 0</span></div>
+      <div class="dp-row"><span class="dp-lbl">Potongan biaya</span><span class="dp-val" id="st-s-biaya">Rp 0</span></div>
+      <div class="dp-row"><span class="dp-lbl">Fee supir (otomatis)</span><span class="dp-val" id="st-s-fee">Rp 0</span></div>
+      <div class="dp-divider"></div>
+      <div class="dp-row"><span class="dp-lbl-t">Setoran bersih ke admin</span><span class="dp-val-t" id="st-s-bersih">Rp 0</span></div>
+    </div>
+    <div class="fg"><div class="fl">Keterangan</div><input class="fi" type="text" id="st-ket" placeholder="Keterangan"></div>
+    <button class="btn-pr" id="btn-setor" onclick="simpanSetor()">Simpan Setoran</button>
+  </div>
+  <div class="sec">Rekap Setoran</div>
+  <div class="filter-box">
+    <div class="filter-grid">
+      <div><div class="fl" style="margin-bottom:3px">Bulan</div><input class="fi" type="month" id="rek-bln" onchange="renderRekon()"></div>
+      <div><div class="fl" style="margin-bottom:3px">Supir</div><select class="fi" id="rek-drv" onchange="renderRekon()"><option value="">Semua</option><option>Rahmad</option><option>Saka</option></select></div>
+    </div>
+  </div>
+  <div id="rekon-list"></div>
+</div>
+
+<!-- RIWAYAT -->
+<div id="pg-riwayat" class="pg">
+  <div class="rw-sub-bar">
+    <div id="rwt-pes" onclick="swRwUtama('pesanan',this)" class="rw-sub-btn active">Pesanan</div>
+    <div onclick="swRwUtama('travel',this)" class="rw-sub-btn">Setoran Travel</div>
+    <div onclick="swRwUtama('rental',this)" class="rw-sub-btn">Setoran Rental</div>
+    <div onclick="swRwUtama('gaji',this)" class="rw-sub-btn">Gaji</div>
+  </div>
+  <div id="rw-panel-pesanan">
+    <div style="display:flex;gap:5px;margin-bottom:9px;flex-wrap:wrap">
+      <div class="fbtn active" onclick="setRwFilter('Selesai',this)">Selesai</div>
+      <div class="fbtn" onclick="setRwFilter('Batal',this)">Batal</div>
+      <div class="fbtn" onclick="setRwFilter('all',this)">Semua</div>
+    </div>
+    <div id="riwayat-utama-list"></div>
+  </div>
+  <div id="rw-panel-setoran" style="display:none"><div id="riwayat-setor-utama-list"></div></div>
+  <div id="rw-panel-gaji" style="display:none"><div id="riwayat-gaji-list"></div></div>
+</div>
+
+<!-- LAPORAN -->
+<div id="pg-laporan" class="pg">
+  <div style="display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap">
+    <div class="ptab lv active" id="lv-umum" onclick="swLapView('umum')">Ringkasan</div>
+    <div class="ptab lv" id="lv-lr" onclick="swLapView('lr')">Laba Rugi</div>
+  </div>
+  <div id="lap-view-umum">
+    <div class="period-tabs">
+      <div class="ptab pp active" onclick="setPeriod('bulan',this)">Bulan Ini</div>
+      <div class="ptab pp" onclick="setPeriod('minggu',this)">7 Hari</div>
+      <div class="ptab pp" onclick="setPeriod('semua',this)">Semua</div>
+    </div>
+    <div style="background:var(--cd);border:.5px solid var(--bd);border-radius:9px;padding:9px 12px;margin-bottom:9px;display:flex;align-items:center;justify-content:space-between">
+      <div><div style="font-size:11px;font-weight:600">Status Laporan</div><div style="font-size:9px;color:var(--mt);margin-top:1px" id="lock-lbl">Belum dikunci</div></div>
+      <button id="lock-btn" onclick="toggleLock()" style="padding:5px 11px;border-radius:7px;border:none;font-size:10px;font-weight:600;cursor:pointer;background:var(--pr);color:#fff">Kunci</button>
+    </div>
+    <div id="laba-box" class="laba-box profit" style="color:#fff">
+      <div style="font-size:9px;opacity:.8">Pendapatan Bersih (Setoran − Pengeluaran)</div>
+      <div style="font-size:24px;font-weight:700;margin:3px 0" id="lap-laba">Rp 0</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px">
+        <div><div style="font-size:8px;opacity:.7">Total Setoran</div><div style="font-size:11px;font-weight:700;color:#2ecc71" id="lap-total">Rp 0</div></div>
+        <div><div style="font-size:8px;opacity:.7">Total Pengeluaran</div><div style="font-size:11px;font-weight:700;color:#f39c12" id="lap-biaya-tot">Rp 0</div></div>
+      </div>
+    </div>
+    <div style="background:var(--cd);border-radius:11px;border:.5px solid var(--bd);padding:12px;margin-bottom:9px">
+      <div style="font-size:11px;font-weight:600;margin-bottom:9px">Rekonsiliasi Kas Fisik</div>
+      <div class="row-sb"><span class="rl">Setoran bersih diterima</span><span id="kas-setor" class="rv" style="color:var(--sc)">Rp 0</span></div>
+      <div class="row-sb"><span class="rl">Pengeluaran kantor</span><span id="kas-biaya" class="rv" style="color:var(--dn)">Rp 0</span></div>
+      <div class="row-sb"><span class="rl">Seharusnya ada di kas</span><span id="kas-harus" class="rv">Rp 0</span></div>
+      <div class="divider"></div>
+      <div class="row-sb"><span style="font-weight:600;font-size:11px">Selisih Kas</span><span id="kas-selisih" style="font-weight:700;font-size:13px">Rp 0</span></div>
+      <div style="font-size:9px;color:var(--mt);margin-top:5px" id="kas-status">-</div>
+      <div class="fg" style="margin-top:8px;margin-bottom:0"><div class="fl">Kas Fisik (Rp)</div><input class="fi" type="number" inputmode="numeric" id="kas-fisik" oninput="renderKas()"></div>
+    </div>
+    <div class="sg">
+      <div class="st"><div class="slbl">Setoran Travel</div><div class="sv a" id="lap-tv">Rp 0</div></div>
+      <div class="st"><div class="slbl">Setoran Rental</div><div class="sv g" id="lap-rt">Rp 0</div></div>
+      <div class="st"><div class="slbl">Penumpang</div><div class="sv b" id="lap-pnp">0</div></div>
+      <div class="st"><div class="slbl">Hari Rental</div><div class="sv r" id="lap-hari">0</div></div>
+    </div>
+    <div class="sec">Grafik 7 Hari</div>
+    <div class="chart-wrap"><div class="bar-area" id="chart-bars"></div>
+      <div style="display:flex;gap:7px;font-size:9px;color:var(--mt);flex-wrap:wrap">
+        <span><span style="width:9px;height:9px;background:var(--sc);border-radius:2px;display:inline-block;margin-right:2px"></span>Setoran</span>
+        <span><span style="width:9px;height:9px;background:var(--dn);border-radius:2px;display:inline-block;margin-right:2px"></span>Pengeluaran</span>
+      </div>
+    </div>
+    <div class="sec">Tambah Pengeluaran</div>
+    <div style="background:var(--cd);border:.5px solid var(--bd);border-radius:11px;padding:12px;margin-bottom:10px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:7px">
+        <div class="fg" style="margin-bottom:0"><div class="fl">Kategori</div><select class="fi" id="b-kat"><option>BBM</option><option>Servis / Perawatan</option><option>BPJS</option><option>Angsuran</option><option>Pajak Kendaraan</option><option>Asuransi</option><option>Kebersihan</option><option>Lain-lain</option></select></div>
+        <div class="fg" style="margin-bottom:0"><div class="fl">Tanggal</div><input class="fi" type="date" id="b-tgl"></div>
+        <div class="fg" style="margin-bottom:0;grid-column:1/-1"><div class="fl">Supir (opsional)</div><select class="fi" id="b-drv"><option value="">Umum</option><option>Rahmad</option><option>Saka</option></select></div>
+      </div>
+      <div class="fg"><div class="fl">Nama Biaya *</div><input class="fi" id="b-nama" type="text"></div>
+      <div class="fg"><div class="fl">Jumlah (Rp) *</div><input class="fi" id="b-jml" type="number" inputmode="numeric"></div>
+      <button class="btn-pr" id="btn-biaya" onclick="simpanBiaya()">Tambah Pengeluaran</button>
+    </div>
+    <div class="sec">Riwayat Pengeluaran</div>
+    <div id="biaya-list"></div>
+  </div>
+  <div id="lap-view-lr" style="display:none">
+    <div style="display:flex;gap:7px;margin-bottom:9px">
+      <div class="fg" style="margin-bottom:0;flex:1"><div class="fl">Dari</div><input class="fi" type="date" id="lr-dari" onchange="renderLR()"></div>
+      <div class="fg" style="margin-bottom:0;flex:1"><div class="fl">Sampai</div><input class="fi" type="date" id="lr-sampai" onchange="renderLR()"></div>
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:9px">
+      <button onclick="exportPDF()" style="flex:1;padding:9px;background:var(--dn);color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:600"><i class="ti ti-file-type-pdf" style="margin-right:3px"></i>PDF</button>
+      <button onclick="exportExcelLR()" style="flex:1;padding:9px;background:#1a5c3a;color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:600"><i class="ti ti-file-spreadsheet" style="margin-right:3px"></i>Excel</button>
+    </div>
+    <div style="display:flex;gap:5px;margin-bottom:9px" id="lr-tabs">
+      <div class="fbtn active" onclick="swLRTab('all',this)">Keseluruhan</div>
+      <div class="fbtn" onclick="swLRTab('Rahmad',this)">Rahmad</div>
+      <div class="fbtn" onclick="swLRTab('Saka',this)">Saka</div>
+    </div>
+    <div id="lr-content"></div>
+    <div class="sec" style="margin-top:14px">Laporan per Periode Gaji</div>
+    <div id="lap-riwayat-list"></div>
+  </div>
+</div>
+
+<!-- GAJI -->
+<div id="pg-gaji" class="pg">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px">
+    <div class="fl" style="margin:0;flex-shrink:0">Periode gaji:</div>
+    <input class="fi" type="month" id="gaji-bln" style="flex:1" onchange="renderGaji()">
+  </div>
+  <div style="background:#eafaf1;border:.5px solid #a9dfbf;border-radius:9px;padding:9px 12px;margin-bottom:10px;font-size:10px;color:#1e7e44;line-height:1.6"><strong>Fee otomatis:</strong> Travel Rp 5.000/penumpang · Rental Rp 100.000/hari (dihitung saat setoran disimpan)</div>
+  <div class="laba-box gaji-bg" style="color:#fff;margin-bottom:10px">
+    <div style="font-size:9px;opacity:.75" id="gaji-period-label">Sisa gaji yang harus dibayar</div>
+    <div style="font-size:22px;font-weight:700;color:var(--ac);margin:3px 0" id="gaji-total">Rp 0</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:3px">
+      <div><div style="font-size:8px;opacity:.7">Rahmad</div><div style="font-size:11px;font-weight:700" id="gaji-tot-Rahmad">Rp 0</div></div>
+      <div><div style="font-size:8px;opacity:.7">Saka</div><div style="font-size:11px;font-weight:700" id="gaji-tot-Saka">Rp 0</div></div>
+    </div>
+  </div>
+  <div id="gaji-cards"></div>
+  <div class="sec">Kasbon Supir</div>
+  <div style="background:#fef9e7;border:.5px solid #f0c040;border-radius:9px;padding:9px 12px;margin-bottom:9px;font-size:10px;color:#9a6b0a;line-height:1.6">Kasbon langsung dipotong dari gaji + fee supir periode ini.</div>
+  <div class="card" style="margin-bottom:9px">
+    <div class="fg"><div class="fl">Supir</div><select class="fi" id="kb-drv" onchange="hitKasbonAdmin()"><option>Rahmad</option><option>Saka</option></select></div>
+    <div style="background:#f4f6fa;border-radius:8px;padding:8px 11px;margin-bottom:8px;font-size:10px">
+      <div class="row-sb"><span class="rl">Sisa gaji tersedia</span><span id="kb-saldo" class="rv" style="color:var(--sc)">Rp 0</span></div>
+    </div>
+    <div class="fg"><div class="fl">Jumlah Kasbon (Rp) *</div><input class="fi" type="number" inputmode="numeric" id="kb-jml" oninput="hitKasbonAdmin()"></div>
+    <div class="fg"><div class="fl">Keterangan *</div><input class="fi" type="text" id="kb-ket" placeholder="Contoh: keperluan sekolah"></div>
+    <div id="kb-preview" style="display:none;background:var(--pr);border-radius:8px;padding:9px 12px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;padding:2px 0"><span style="color:var(--ac)">Sisa gaji setelah kasbon</span><span style="color:var(--ac)" id="kb-prev-sisa">Rp 0</span></div>
+    </div>
+    <button class="btn-ac" onclick="simpanKasbon()"><i class="ti ti-scissors" style="margin-right:4px"></i>Potong Kasbon</button>
+  </div>
+  <div class="sec">Riwayat Kasbon</div>
+  <div id="kasbon-list-admin"></div>
+  <div class="sec">Riwayat Pembayaran Gaji</div>
+  <div id="gaji-rw-all"></div>
+</div>
+
+<!-- KONTROL -->
+<div id="pg-kontrol" class="pg">
+  <div class="sec">Cadangan Data</div>
+  <div class="card">
+    <div style="font-size:10px;color:var(--mt);line-height:1.6;margin-bottom:6px">Semua data tersimpan di HP ini. Cadangan otomatis dibuat setiap minggu ke folder <b>Documents/HamcoTrans</b>. Kirim juga cadangan ke WhatsApp/Drive Anda supaya aman kalau HP hilang.</div>
+    <div class="row-sb"><span class="rl">Cadangan terakhir</span><span class="rv" id="bk-last">-</span></div>
+    <div class="row-sb"><span class="rl">Terakhir dikirim ke luar HP</span><span class="rv" id="bk-share">-</span></div>
+    <button class="btn-pr" id="bk-now" onclick="backupNow(this)">Buat Cadangan Sekarang</button>
+    <button class="btn-ac" onclick="shareBackupNow()">Bagikan Cadangan (WA / Drive)</button>
+    <label class="btn-dn" style="display:block;text-align:center">Pulihkan dari File<input type="file" hidden id="bk-file" onchange="restoreFile(this)"></label>
+  </div>
+  <div class="sec">Log Aktivitas</div>
+  <div class="filter-row" id="log-filter">
+    <div class="fbtn active" onclick="filterLog('semua',this)">Semua</div>
+    <div class="fbtn" onclick="filterLog('pesanan',this)">Pesanan</div>
+    <div class="fbtn" onclick="filterLog('setoran',this)">Setoran</div>
+    <div class="fbtn" onclick="filterLog('gaji',this)">Gaji</div>
+    <div class="fbtn" onclick="filterLog('sistem',this)">Sistem</div>
+  </div>
+  <div class="card"><div id="log-list"></div></div>
+  <div class="sec">Laporan Terkunci</div>
+  <div id="locked-list"></div>
+  <div class="sec">Ganti PIN Admin</div>
+  <div class="card">
+    <div class="fg"><div class="fl">PIN Lama</div><input class="fi" type="password" inputmode="numeric" id="pin-lama" maxlength="4"></div>
+    <div class="fg"><div class="fl">PIN Baru</div><input class="fi" type="password" inputmode="numeric" id="pin-baru" maxlength="4"></div>
+    <div class="fg"><div class="fl">Konfirmasi PIN Baru</div><input class="fi" type="password" inputmode="numeric" id="pin-konfirm" maxlength="4"></div>
+    <button class="btn-pr" onclick="gantiPin()">Ganti PIN</button>
+  </div>
+</div>
+</div>
+
+<div class="moverlay h" id="mov"><div class="modal">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:11px">
+    <div><div style="font-size:13px;font-weight:700;color:var(--tx)" id="m-title">-</div><div style="font-size:10px;color:var(--mt);margin-top:2px" id="m-sub"></div></div>
+    <button onclick="closeM()" aria-label="Tutup" style="background:none;border:none;font-size:21px;color:var(--mt);cursor:pointer;line-height:1;padding:0 3px">×</button>
+  </div>
+  <div id="m-body"></div>
+</div></div>
+<div class="toast" id="tst"></div>
+
+<script src="./legacy/app.js"></script>
 </body>
 </html>

@@ -183,14 +183,20 @@ export function kasbonSinceLastGaji(data, driver) {
     .reduce((s, k) => s + num(k.jumlah), 0);
 }
 
-// Satu rumus gaji untuk semua layar.
-export function gajiNet(data, driver) {
-  const c = data.gaji_comp[driver] || {};
-  return num(c.pokok) + unpaidFee(data, driver) - num(c.potongan) - num(c.bpjs) - num(c.angsuran) - kasbonSinceLastGaji(data, driver);
+// Gaji pokok (dan potongan bulanannya) terutang sekali per periode (YYYY-MM).
+export function pokokPaid(data, driver, periode) {
+  return !!periode && data.gaji_rw.some((g) => g.driver === driver && g.periode === periode);
 }
 
-export function gajiSisa(data, driver) {
-  return Math.max(0, gajiNet(data, driver) - num((data.gaji_comp[driver] || {}).dibayar));
+// Satu rumus gaji untuk semua layar.
+export function gajiNet(data, driver, periode) {
+  const c = data.gaji_comp[driver] || {};
+  const base = pokokPaid(data, driver, periode) ? 0 : num(c.pokok) - num(c.potongan) - num(c.bpjs) - num(c.angsuran);
+  return base + unpaidFee(data, driver) - kasbonSinceLastGaji(data, driver);
+}
+
+export function gajiSisa(data, driver, periode) {
+  return Math.max(0, gajiNet(data, driver, periode) - num((data.gaji_comp[driver] || {}).dibayar));
 }
 
 // ── Laba rugi ──

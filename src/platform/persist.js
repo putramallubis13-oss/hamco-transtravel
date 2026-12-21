@@ -6,7 +6,7 @@ import { emptyData as emptyState, parseBackup } from '../legacy/calc.js';
 
 const FILE = 'state.json';
 const TMP = 'state.tmp.json';
-const LS_KEY = 'hamco-state';
+const LS_KEY = 'hamco-data-v2';
 
 const native = () => Capacitor.isNativePlatform();
 

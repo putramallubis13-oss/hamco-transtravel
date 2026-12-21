@@ -1,0 +1,107 @@
+"""Pemeriksaan ujung-ke-ujung versi offline di browser (layar HP 360x740).
+Jalankan: npm run build && python3 e2e/utama_check.py dist"""
+import json, sys, subprocess, time, os
+from datetime import date, timedelta
+from playwright.sync_api import sync_playwright
+DIST = sys.argv[1]; OUT = os.environ.get('SHOTS', '/home/claude/scratch/shots2'); os.makedirs(OUT, exist_ok=True)
+srv = subprocess.Popen(['python3', '-m', 'http.server', '8766', '-d', DIST], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+URL = 'http://localhost:8766/'
+errors = []
+def check(cond, msg):
+    print(('PASS ' if cond else 'FAIL ') + msg)
+    if not cond: errors.append(msg)
+def rp(n): return ('−' if n < 0 else '') + 'Rp ' + f'{abs(n):,}'.replace(',', '.')
+try:
+  with sync_playwright() as p:
+    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 360, 'height': 740}, device_scale_factor=2, accept_downloads=True)
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append('JS ' + str(e)))
+    def login(pin='1234'):
+        pg.wait_for_function('window.HTStore && window.DATA')
+        pg.wait_for_timeout(200)
+        for d in pin: pg.click(f'.pin-btn:text-is("{d}")')
+        pg.wait_for_timeout(400)
+    def tab(name): pg.click(f'.tab[data-pg="{name}"]'); pg.wait_for_timeout(150)
+    def toast(): return pg.locator('#tst').inner_text()
+    pg.goto(URL); login()
+    check(pg.locator('#pin-screen.h').count() == 1, 'PIN 1234 opens the app')
+    pg.screenshot(path=f'{OUT}/1-beranda.png')
+    # travel booking
+    tab('tambah')
+    check(pg.locator('#sg .s').count() == 9, 'Hiace seat map has 9 seats')
+    pg.fill('#f-nama', 'Ani & Budi'); pg.fill('#f-hp', '0812 3456 7890')
+    pg.click('#sg .s[data-seat="1"]'); pg.click('#sg .s[data-seat="2"]')
+    pg.screenshot(path=f'{OUT}/2-tambah.png')
+    pg.click('#btn-simpan'); pg.wait_for_selector('#mov:not(.h)')
+    check('Kursi 1, 2' in pg.inner_text('#m-body'), 'booking saved with seats 1,2')
+    check(pg.locator('#m-body button:has-text("Kirim tiket WA")').count() == 1, 'WA ticket offered after save')
+    pg.click('#m-body button:has-text("Tutup")')
+    check(pg.locator('#sg .s.bkd').count() == 2, 'booked seats shown as taken')
+    check(pg.locator('#f-drv').is_disabled(), 'driver locked to the trip driver')
+    pg.select_option('#f-rute', 'Padang - Lubuk Sikaping')
+    check('arah sebaliknya' in pg.inner_text('#conflict-msg') and pg.locator('#btn-simpan').is_disabled(), 'CAR_BUSY blocks other direction same time')
+    pg.click('#at-hyundai'); pg.select_option('#f-drv', 'Rahmad')
+    check('Supir ini sudah bertugas' in pg.inner_text('#conflict-msg'), 'DRIVER_BUSY blocks same driver')
+    pg.select_option('#f-drv', 'Saka')
+    check(pg.locator('#sg .s').count() == 7 and not pg.locator('#btn-simpan').is_disabled(), 'Hyundai 7 seats free for Saka')
+    pg.select_option('#f-jadwal', '17.00 - Sore'); pg.click('#at-hiace'); pg.select_option('#f-rute', 'Lubuk Sikaping - Padang')
+    check(pg.locator('#sg .s.bkd').count() == 0, '17.00 trip has its own seats')
+    # rental
+    pg.click('#tb-rt'); pg.fill('#r-nama', 'Citra'); pg.select_option('#r-arm', 'hyundai')
+    d2 = (date.today() + timedelta(days=2)).isoformat(); d4 = (date.today() + timedelta(days=4)).isoformat()
+    pg.fill('#r-mul', d2); pg.dispatch_event('#r-mul', 'change'); pg.fill('#r-sel', d4); pg.dispatch_event('#r-sel', 'change')
+    check('Durasi 2 hari' in pg.inner_text('#conflict-msg-r'), 'rental duration 2 days')
+    pg.fill('#r-rute', 'Bukittinggi'); pg.click('#btn-simpan-r'); pg.wait_for_selector('#mov:not(.h)'); pg.click('#m-body button:has-text("Tutup")')
+    # pesanan list
+    tab('pesanan')
+    lst = pg.inner_text('#pesanan-list')
+    check('Padang' in lst and 'Citra' in lst, 'pesanan list shows travel group and rental')
+    check('Rp' not in lst, 'no prices in pesanan list')
+    pg.click('#pesanan-list > div >> nth=0 >> div >> nth=0'); pg.wait_for_timeout(150)
+    pg.screenshot(path=f'{OUT}/3-pesanan.png')
+    # setoran
+    tab('setoran')
+    check(pg.locator('.st-p').count() == 1 and 'Rp 10.000' in pg.inner_text('#st-pick'), 'uncovered order listed with fee Rp 10.000')
+    pg.fill('#st-kotor', '300000'); pg.fill('#st-biaya input[type=number]', '50000'); pg.dispatch_event('#st-biaya input[type=number]', 'input')
+    check(pg.inner_text('#st-s-bersih') == rp(250000), 'bersih = 300.000 - 50.000')
+    pg.screenshot(path=f'{OUT}/4-setoran.png')
+    pg.click('#btn-setor')
+    check('ST-001' in pg.inner_text('#rekon-list') and pg.locator('.st-p').count() == 0, 'setoran saved, order no longer uncovered')
+    # gaji + kasbon
+    tab('gaji')
+    check(pg.inner_text('#gaji-tot-Rahmad') == rp(3010000), 'Rahmad sisa = 3.000.000 + fee 10.000')
+    pg.fill('#kb-jml', '100000'); pg.fill('#kb-ket', 'keperluan'); pg.click('button:has-text("Potong Kasbon")')
+    check(pg.inner_text('#gaji-tot-Rahmad') == rp(2910000), 'kasbon reduces sisa')
+    pg.click('.gaji-card >> nth=0 >> button:has-text("Bayar Gaji")')
+    check('Bayar ' + rp(2910000) in pg.inner_text('#m-body'), 'Bayar Gaji amount equals card Sisa (kasbon included)')
+    pg.screenshot(path=f'{OUT}/5-bayar.png')
+    pg.click('#m-body button:has-text("Bayar Rp")')
+    check(pg.inner_text('#gaji-tot-Rahmad') == rp(0), 'after paying, sisa 0')
+    # laba rugi
+    tab('laporan'); pg.click('#lv-lr')
+    lr = pg.inner_text('#lr-content')
+    check(rp(-2760000) in lr and 'RUGI' in lr, 'laba rugi = 300.000 - 50.000 - 100.000 - 2.910.000 :: ' + lr.replace(chr(10),' | ')[:400])
+    pg.screenshot(path=f'{OUT}/6-lr.png')
+    with pg.expect_download() as dl: pg.click('button:has-text("Excel")')
+    check(dl.value.suggested_filename.endswith('.xls'), 'Excel export downloads .xls')
+    with pg.expect_download() as dl2: pg.click('button:has-text("PDF")')
+    pdfp = dl2.value.path(); check(open(pdfp, 'rb').read(4) == b'%PDF', 'PDF export is a real PDF')
+    # PIN change persists
+    tab('kontrol'); pg.fill('#pin-lama', '1234'); pg.fill('#pin-baru', '4321'); pg.fill('#pin-konfirm', '4321'); pg.click('button:has-text("Ganti PIN")')
+    pg.wait_for_timeout(300)
+    pg.reload(); login('1234'); check(pg.locator('#pin-screen.h').count() == 0, 'old PIN rejected after restart')
+    pg.wait_for_timeout(300); login('4321'); check(pg.locator('#pin-screen.h').count() == 1, 'new PIN works after restart')
+    tab('pesanan'); check('Kursi 1, 2' in pg.inner_text('#pesanan-list') and 'Citra' in pg.inner_text('#pesanan-list'), 'data persists after restart :: ' + pg.inner_text('#pesanan-list')[:200] + ' :: n=' + str(pg.evaluate('DATA.pesanan.length')))
+    # backup / restore
+    backup = pg.evaluate('HTCalc.serializeBackup(DATA)'); bpath = f'{OUT}/backup.json'; open(bpath, 'w').write(backup)
+    bad = f'{OUT}/bad.json'; open(bad, 'w').write(json.dumps({'app': 'hamco-trans', 'version': 1, 'state': {'trips': {}, 'bookings': []}}))
+    pg.evaluate("localStorage.clear()"); pg.reload(); login('1234'); tab('kontrol')
+    pg.set_input_files('#bk-file', bad); pg.wait_for_timeout(300)
+    check('bukan cadangan' in toast(), 'old/other backup file rejected')
+    pg.set_input_files('#bk-file', bpath); pg.wait_for_selector('#mov:not(.h)'); pg.click('#m-ok'); pg.wait_for_timeout(300)
+    tab('pesanan'); check('Kursi 1, 2' in pg.inner_text('#pesanan-list') and 'Citra' in pg.inner_text('#pesanan-list'), 'restore brings data back')
+    tab('kontrol'); pg.screenshot(path=f'{OUT}/7-kontrol.png')
+    b.close()
+finally:
+  srv.kill()
+print('ERRORS:', errors)
+sys.exit(1 if errors else 0)
