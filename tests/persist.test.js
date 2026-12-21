@@ -19,7 +19,7 @@ vi.mock('@capacitor/filesystem', () => ({
 }));
 
 const { loadState, saveState } = await import('../src/platform/persist.js');
-const { emptyState } = await import('../src/domain/fleet.js');
+const { emptyData: emptyState } = await import('../src/legacy/calc.js');
 
 beforeEach(() => { files.clear(); calls.length = 0; });
 
@@ -35,7 +35,7 @@ test('saveState writes tmp then renames', async () => {
 });
 
 test('loadState ignores a leftover state.tmp.json', async () => {
-  files.set('state.tmp.json', JSON.stringify({ ...emptyState(), bookings: 'garbage' }));
+  files.set('state.tmp.json', JSON.stringify({ ...emptyState(), pesanan: 'garbage' }));
   expect(await loadState()).toEqual(emptyState());
 });
 

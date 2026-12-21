@@ -4,7 +4,8 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AppLauncher } from '@capacitor/app-launcher';
 import { toWaNumber } from '../domain/text.js';
-import { serializeBackup, backupFileName, filesToPrune } from '../domain/backup.js';
+import { backupFileName, filesToPrune } from '../domain/backup.js';
+import { serializeBackup } from '../legacy/calc.js';
 
 const native = () => Capacitor.isNativePlatform();
 const BACKUP_DIR = 'HamcoTrans';
@@ -38,8 +39,8 @@ export async function shareText(text, title = 'Hamco Trans') {
   return 'copied';
 }
 
-function download(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+function download(name, text, mime = 'application/json') {
+  const url = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type: mime }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a);
   a.click();
@@ -97,4 +98,27 @@ export async function ensureStoragePermission() {
   } catch {
     return true;
   }
+}
+
+// Simpan file (Excel, dll.) lalu buka menu Bagikan. Di browser: diunduh.
+export async function shareFile(name, text, mime = 'application/octet-stream', title = 'Hamco Trans') {
+  if (!native()) {
+    download(name, text, mime);
+    return;
+  }
+  const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+  await Share.share({ title, files: [uri], dialogTitle: title });
+}
+
+// PDF dari jsPDF (base64 tanpa awalan data:).
+export async function sharePdf(name, base64, title = 'Laporan Hamco Trans') {
+  if (!native()) {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    download(name, new Blob([bytes], { type: 'application/pdf' }));
+    return;
+  }
+  const { uri } = await Filesystem.writeFile({ path: name, data: base64, directory: Directory.Cache });
+  await Share.share({ title, files: [uri], dialogTitle: title });
 }

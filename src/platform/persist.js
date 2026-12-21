@@ -2,8 +2,7 @@
 // Di browser (versi coba): localStorage.
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { emptyState } from '../domain/fleet.js';
-import { parseBackup } from '../domain/backup.js';
+import { emptyData as emptyState, parseBackup } from '../legacy/calc.js';
 
 const FILE = 'state.json';
 const TMP = 'state.tmp.json';
@@ -14,8 +13,8 @@ const native = () => Capacitor.isNativePlatform();
 // Teks JSON → state yang sudah divalidasi, atau null.
 function decode(text) {
   try {
-    const r = parseBackup(JSON.stringify({ app: 'hamco-trans', version: 1, state: JSON.parse(text) }));
-    return r.ok ? r.state : null;
+    const r = parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: JSON.parse(text) }));
+    return r.ok ? r.data : null;
   } catch {
     return null;
   }
