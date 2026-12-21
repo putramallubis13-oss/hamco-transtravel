@@ -303,3 +303,24 @@ export function monthReport(data, ym) {
   const batal = data.pesanan.filter((p) => p.status === 'Batal' && inM(orderDate(p))).length;
   return { ym, prevYm: pm, lr, prevLr, trips, pnp: sum(travel, (p) => p.pnp), hariRental: sum(live.filter((p) => p.tipe === 'rental'), (p) => p.hari), batal, perDriver, daily };
 }
+
+// ── Status per trip ──
+const NEXT = { Jalan: ['Menunggu'], Selesai: ['Menunggu', 'Jalan'] };
+// Mengubah status semua pesanan hidup di satu trip. Mengembalikan id yang berubah.
+export function setTripStatus(data, trip, status, waktu = '') {
+  const changed = [];
+  for (const p of data.pesanan) {
+    if (!sameTrip(p, trip) || !(NEXT[status] || []).includes(p.status)) continue;
+    p.status = status;
+    (p.histori = p.histori || []).push({ waktu, aksi: `Status ${status} (trip)` });
+    changed.push(p.id);
+  }
+  return changed;
+}
+export function tripStatus(data, trip) {
+  const st = data.pesanan.filter((p) => sameTrip(p, trip) && p.status !== 'Batal').map((p) => p.status);
+  if (!st.length) return 'Batal';
+  if (st.includes('Jalan')) return 'Jalan';
+  if (st.includes('Menunggu')) return 'Menunggu';
+  return 'Selesai';
+}

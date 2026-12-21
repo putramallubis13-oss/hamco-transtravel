@@ -63,7 +63,10 @@ try:
     check('Padang' in lst and 'Citra' in lst, 'pesanan list shows travel group and rental')
     check('Rp' not in lst, 'no prices in pesanan list')
     pg.click('#pesanan-list > div >> nth=0 >> div >> nth=0'); pg.wait_for_timeout(150)
+    check(pg.locator('#det-g0 button:text-is("Jalan")').count() == 0 and pg.locator('#det-g0 button:has-text("Jalan semua")').count() == 1, 'no per-passenger Jalan button, one trip button')
     pg.screenshot(path=f'{OUT}/3-pesanan.png')
+    pg.click('#pesanan-list button:has-text("Jalan semua")'); pg.wait_for_timeout(150)
+    check(pg.evaluate('DATA.pesanan.filter(p=>p.tipe==="travel").every(p=>p.status==="Jalan")'), 'one tap sets the whole trip to Jalan')
     # setoran
     tab('setoran')
     check(pg.locator('.st-p').count() == 0 and 'belum Selesai' in pg.inner_text('#st-pick'), 'order not yet Selesai is not offered for setoran')

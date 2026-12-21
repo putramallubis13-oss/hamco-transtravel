@@ -293,3 +293,13 @@ test('month locks', () => {
   const r = C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: old }));
   expect(r.data.settings.lockedMonths).toEqual([]);
 });
+
+test('setTripStatus moves every live order of one trip at once, leaves Batal and other trips alone', () => {
+  const d = D({ pesanan: [T({ id: 'a', seats: [1] }), T({ id: 'b', seats: [2], status: 'Jalan' }), T({ id: 'c', seats: [3], status: 'Batal' }), T({ id: 'o', jadwal: '17.00 - Sore', seats: [1] })] });
+  const trip = { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '10.00 - Pagi', armada: 'hiace' };
+  expect(C.setTripStatus(d, trip, 'Jalan').sort()).toEqual(['a']); // only Menunggu → Jalan
+  expect(C.setTripStatus(d, trip, 'Selesai').sort()).toEqual(['a', 'b']);
+  expect(d.pesanan.map((p) => p.status)).toEqual(['Selesai', 'Selesai', 'Batal', 'Menunggu']);
+  expect(C.tripStatus(d, trip)).toBe('Selesai');
+  expect(C.tripStatus(d, { ...trip, jadwal: '17.00 - Sore' })).toBe('Menunggu');
+});

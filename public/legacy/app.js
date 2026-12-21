@@ -305,7 +305,7 @@ function renderP() {
   order.forEach(function (k, gi) {
     var pes = GROUPS[k], f = pes[0], totPnp = pes.reduce(function (s, p) { return s + p.pnp; }, 0);
     var seats = [].concat.apply([], pes.map(function (p) { return p.seats; })).sort(function (a, b) { return a - b; });
-    var st = pes.some(function (p) { return p.status === 'Jalan'; }) ? 'Jalan' : pes.every(function (p) { return p.status === 'Selesai'; }) ? 'Selesai' : pes.every(function (p) { return p.status === 'Batal'; }) ? 'Batal' : 'Menunggu';
+    var st = C.tripStatus(DATA, tripOf(f));
     var gid = 'g' + gi;
     html += '<div style="background:var(--cd);border-radius:12px;border:.5px solid var(--bd);margin-bottom:9px;overflow:hidden">' +
       '<div style="background:' + (f.driver === 'Rahmad' ? '#1a3a5c' : '#1a5c3a') + ';padding:11px 13px;cursor:pointer" onclick="toggleDetail(\'' + gid + '\')">' +
@@ -323,13 +323,14 @@ function renderP() {
           '<div class="pill ' + sCls(p.status) + '">' + p.status + '</div></div>' +
           '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
           (act ? '<button class="abtn abtn-e" style="font-size:9px;padding:3px 9px" onclick="openEdit(\'' + p.id + '\')">Edit</button>' : '') +
-          (p.status === 'Menunggu' ? '<button class="abtn abtn-j" style="font-size:9px;padding:3px 9px" onclick="setStatus(\'' + p.id + '\',\'Jalan\')">Jalan</button>' : '') +
-          (p.status === 'Jalan' ? '<button class="abtn abtn-s" style="font-size:9px;padding:3px 9px" onclick="setStatus(\'' + p.id + '\',\'Selesai\')">Selesai</button>' : '') +
           (act && p.hp ? '<button class="abtn" style="font-size:9px;padding:3px 9px;color:#128c4a" onclick="sendTicket(\'' + p.id + '\')">Tiket WA</button>' : '') +
           '</div></div>';
       }).join('') +
       '<div style="background:#f4f6fa;padding:9px 13px;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:10px;color:var(--mt)">' + pes.length + ' pesanan · ' + totPnp + ' penumpang</span>' +
-      '<button class="abtn abtn-e" style="font-size:9px;padding:4px 10px" onclick="shareManifest(\'' + escH(k) + '\')"><i class="ti ti-share"></i> Daftar penumpang</button></div></div></div>';
+      '<span style="display:flex;gap:5px">' +
+      (st === 'Menunggu' ? '<button class="abtn abtn-j" style="font-size:10px;padding:4px 10px" onclick="tripStatusBtn(\'' + escH(k) + '\',\'Jalan\')">Jalan semua</button>' : '') +
+      (st === 'Menunggu' || st === 'Jalan' ? '<button class="abtn abtn-s" style="font-size:10px;padding:4px 10px" onclick="tripStatusBtn(\'' + escH(k) + '\',\'Selesai\')">Selesai semua</button>' : '') +
+      '<button class="abtn abtn-e" style="font-size:9px;padding:4px 10px" onclick="shareManifest(\'' + escH(k) + '\')"><i class="ti ti-share"></i> Daftar</button></span></div></div></div>';
   });
   data.filter(function (p) { return p.tipe === 'rental'; }).sort(function (a, b) { return b.mulai > a.mulai ? 1 : -1; }).forEach(function (p) {
     var gid = 'r_' + p.id, act = p.status !== 'Batal' && p.status !== 'Selesai';
@@ -348,6 +349,16 @@ function renderP() {
       '</div></div></div>';
   });
   el.innerHTML = html;
+}
+function tripOf(p) { return { tgl: p.tgl, rute: p.rute, jadwal: p.jadwal, armada: p.armada }; }
+function tripFromKey(k) { var x = k.split('|'); return { tgl: x[0], rute: x[1], jadwal: x[2], armada: x[3] }; }
+function tripStatusBtn(k, st) {
+  var t = tripFromKey(k);
+  if (st === 'Selesai' && lockedOn(t.tgl)) { lockMsg(t.tgl); return; }
+  var ids = C.setTripStatus(DATA, t, st, new Date().toLocaleString('id-ID'));
+  if (!ids.length) return;
+  addLog('pesanan', 'Trip ' + t.tgl + ' ' + t.jadwal + ' → ' + st, ids.length + ' pesanan · ' + carName(t.armada), '#27ae60'); persist();
+  renderP(); renderDash(); T('Trip → ' + st + ' (' + ids.length + ' pesanan)');
 }
 function shareManifest(k) {
   var all = DATA.pesanan.filter(function (p) { return p.tipe === 'travel' && p.status !== 'Batal' && grupKey(p) === k; });
@@ -398,7 +409,7 @@ function renderSetorForm() {
   var pend = C.pendingOrders(DATA, $('st-drv').value, $('st-tgl').value, stTipe);
   if (pend.length) {
     $('st-pick').innerHTML += '<div style="font-size:10px;color:#9a6b0a;margin:4px 0">Pesanan belum Selesai (belum bisa disetor):</div>' + pend.map(function (p) {
-      return '<div class="pick" style="background:#fef9e7"><span style="flex:1"><b>' + escH(p.id) + '</b> · ' + escH(p.nama) + ' · ' + p.status + '</span><button class="abtn abtn-s" style="font-size:9px;padding:3px 9px" onclick="selesaiDariSetoran(\'' + p.id + '\')">Tandai Selesai</button></div>';
+      return '<div class="pick" style="background:#fef9e7"><span style="flex:1"><b>' + escH(p.id) + '</b> · ' + escH(p.nama) + ' · ' + p.status + '</span><button class="abtn abtn-s" style="font-size:9px;padding:3px 9px" onclick="selesaiDariSetoran(\'' + p.id + '\')">Tandai Selesai' + (p.tipe === 'travel' ? ' (1 trip)' : '') + '</button></div>';
     }).join('');
   }
   if (!biayaRows.length) biayaRows = [{ nama: 'BBM', jumlah: '' }];
@@ -411,7 +422,11 @@ function drawBiayaRows() {
 }
 function addBiayaRow() { biayaRows.push({ nama: '', jumlah: '' }); drawBiayaRows(); }
 function delBiayaRow(i) { biayaRows.splice(i, 1); drawBiayaRows(); hitSetor(); }
-function selesaiDariSetoran(id) { setStatus(id, 'Selesai'); renderSetorForm(); }
+function selesaiDariSetoran(id) {
+  var p = DATA.pesanan.find(function (x) { return x.id === id; }); if (!p) return;
+  if (p.tipe === 'travel') tripStatusBtn(grupKey(p), 'Selesai'); else setStatus(id, 'Selesai');
+  renderSetorForm();
+}
 function pickedOrders() {
   var ids = Array.prototype.map.call(document.querySelectorAll('.st-p:checked'), function (c) { return c.value; });
   // hanya pesanan Selesai yang belum disetor, untuk supir/tanggal/jenis ini
