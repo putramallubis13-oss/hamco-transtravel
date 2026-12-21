@@ -1,0 +1,181 @@
+import { test, expect } from 'vitest';
+import * as C from '../src/legacy/calc.js';
+
+const NOW = new Date('2026-12-21T06:00:00Z');
+const T = (o) => ({
+  id: 'HT-1', tipe: 'travel', nama: 'Ani', hp: '081234567890', rute: 'Lubuk Sikaping - Padang', armada: 'hiace',
+  driver: 'Rahmad', tgl: '2026-12-24', jadwal: '10.00 - Pagi', seats: [1], pnp: 1, catatan: '', status: 'Menunggu', histori: [], ...o,
+});
+const R = (o) => ({
+  id: 'HT-R', tipe: 'rental', nama: 'Budi', hp: '', rute: 'Bukittinggi', armada: 'hyundai', driver: 'Saka',
+  tgl: '2026-12-26', mulai: '2026-12-26', selesai: '2026-12-28', hari: 3, catatan: '', status: 'Menunggu', histori: [], ...o,
+});
+const D = (o = {}) => ({ ...C.emptyData(), ...o });
+
+test('emptyData shape', () => {
+  const d = C.emptyData();
+  expect(d.version).toBe(2);
+  expect(d.gaji_comp).toEqual({
+    Rahmad: { pokok: 3000000, potongan: 0, bpjs: 0, angsuran: 0, dibayar: 0 },
+    Saka: { pokok: 3000000, potongan: 0, bpjs: 0, angsuran: 0, dibayar: 0 },
+  });
+  expect(d.settings).toEqual({ pin: '1234', lapLocked: false });
+  expect(C.validateData(d)).toBe(true);
+});
+
+test('constants', () => {
+  expect(C.CARS.hiace).toMatchObject({ nama: 'Hiace', kursi: 9, rows: [[1], [2, 3], [4, 5, 6], [7, 8, 9]] });
+  expect(C.CARS.hyundai).toMatchObject({ nama: 'Hyundai', kursi: 7, rows: [[1], [2, 3], [4, 5], [6, 7]] });
+  expect(C.DRIVERS).toEqual(['Rahmad', 'Saka']);
+  expect(C.FEE_TV).toBe(5000);
+  expect(C.FEE_RT).toBe(100000);
+});
+
+test('backup round trip and rejection', () => {
+  const d = D({ pesanan: [T()] });
+  expect(C.parseBackup(C.serializeBackup(d, NOW))).toEqual({ ok: true, data: d });
+  const bad = (x) => expect(C.parseBackup(x).ok).toBe(false);
+  bad('nope');
+  bad(JSON.stringify({ app: 'hamco-trans', version: 1, state: { trips: {}, bookings: [] } })); // v1 file
+  bad(JSON.stringify({ app: 'other', version: 2, data: d }));
+  bad(JSON.stringify({ app: 'hamco-trans', version: 2, data: { ...d, pesanan: 'x' } }));
+  bad(JSON.stringify({ app: 'hamco-trans', version: 2, data: { ...d, pesanan: [T({ driver: 'Zakaria' })] } }));
+  expect(C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 3, data: d })).error).toBe('BACKUP_NEWER');
+});
+
+test('validateData fills missing optional sections', () => {
+  const d = C.emptyData();
+  delete d.logs; delete d.meta;
+  const r = C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: d }));
+  expect(r.ok).toBe(true);
+  expect(r.data.logs).toEqual([]);
+  expect(r.data.meta).toEqual({ lastAutoBackup: null, lastShareBackup: null });
+});
+
+test('rentalDays like the owner file: end minus start, minimum 1', () => {
+  expect(C.rentalDays('2026-12-26', '2026-12-28')).toBe(2);
+  expect(C.rentalDays('2026-12-26', '2026-12-26')).toBe(1);
+  expect(C.rentalDays('2026-12-28', '2026-12-26')).toBe(1);
+  expect(C.rentalDays('2026-12-30', '2027-01-02')).toBe(3);
+});
+
+test('bookedSeats separates jam and ignores Batal', () => {
+  const d = D({ pesanan: [T({ seats: [1, 2] }), T({ id: 'b', jadwal: '17.00 - Sore', seats: [3] }), T({ id: 'c', seats: [5], status: 'Batal' })] });
+  const trip = { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '10.00 - Pagi', armada: 'hiace' };
+  expect(C.bookedSeats(d, trip).sort()).toEqual([1, 2]);
+  expect(C.bookedSeats(d, trip, 'HT-1')).toEqual([]);
+  expect(C.bookedSeats(d, { ...trip, jadwal: '17.00 - Sore' })).toEqual([3]);
+});
+
+test('tripDriver', () => {
+  const d = D({ pesanan: [T()] });
+  expect(C.tripDriver(d, { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '10.00 - Pagi', armada: 'hiace' })).toBe('Rahmad');
+  expect(C.tripDriver(d, { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '17.00 - Sore', armada: 'hiace' })).toBeNull();
+});
+
+test('travelConflict rules', () => {
+  const d = D({ pesanan: [T(), R()] });
+  const q = (o) => C.travelConflict(d, { tgl: '2026-12-24', rute: 'Padang - Lubuk Sikaping', jadwal: '10.00 - Pagi', armada: 'hyundai', driver: 'Saka', ...o });
+  expect(q({})).toBeNull();
+  expect(q({ armada: 'hiace' })).toBe('CAR_BUSY');
+  expect(q({ driver: 'Rahmad' })).toBe('DRIVER_BUSY');
+  expect(q({ jadwal: '17.00 - Sore', armada: 'hiace', driver: 'Rahmad' })).toBeNull();
+  expect(q({ rute: 'Lubuk Sikaping - Padang', armada: 'hiace', driver: 'Saka' })).toBe('DRIVER_TRIP');
+  expect(q({ rute: 'Lubuk Sikaping - Padang', armada: 'hyundai', driver: 'Rahmad' })).toBe('DRIVER_BUSY');
+  expect(q({ tgl: '2026-12-27' })).toBe('RENTAL_ACTIVE');
+  expect(q({ tgl: '2026-12-27', armada: 'hiace', driver: 'Rahmad' })).toBeNull();
+  const done = D({ pesanan: [T({ status: 'Batal' })] });
+  expect(C.travelConflict(done, { tgl: '2026-12-24', rute: 'Padang - Lubuk Sikaping', jadwal: '10.00 - Pagi', armada: 'hiace', driver: 'Rahmad' })).toBeNull();
+});
+
+test('rentalConflict', () => {
+  const d = D({ pesanan: [T(), R()] });
+  expect(C.rentalConflict(d, { armada: 'hiace', driver: 'Rahmad', mulai: '2026-12-23', selesai: '2026-12-25' })).toEqual(['HT-1']);
+  expect(C.rentalConflict(d, { armada: 'hiace', driver: 'Rahmad', mulai: '2026-12-25', selesai: '2026-12-25' })).toEqual([]);
+  expect(C.rentalConflict(d, { armada: 'hiace', driver: 'Saka', mulai: '2026-12-28', selesai: '2026-12-29' })).toEqual(['HT-R']);
+  expect(C.rentalConflict(d, { armada: 'hyundai', driver: 'Rahmad', mulai: '2026-12-20', selesai: '2026-12-30' })).toEqual(['HT-1', 'HT-R']);
+});
+
+test('feeFor', () => {
+  expect(C.feeFor(T({ pnp: 3, seats: [1, 2, 3] }))).toBe(15000);
+  expect(C.feeFor(R())).toBe(300000); // uses the stored hari
+  expect(C.feeFor(R({ hari: 2 }))).toBe(200000);
+});
+
+test('uncoveredOrders excludes Batal, other drivers and already-covered orders', () => {
+  const d = D({
+    pesanan: [T(), T({ id: 'b', seats: [2] }), T({ id: 'c', status: 'Batal' }), T({ id: 'd', driver: 'Saka', armada: 'hyundai' }), R()],
+    setoran: [{ id: 'ST-001', driver: 'Rahmad', tgl: '2026-12-24', tipe_setoran: 'travel', pesanan_ids: ['b'] }],
+  });
+  expect(C.uncoveredOrders(d, 'Rahmad', '2026-12-24', 'travel').map((p) => p.id)).toEqual(['HT-1']);
+  expect(C.uncoveredOrders(d, 'Saka', '2026-12-27', 'rental').map((p) => p.id)).toEqual(['HT-R']);
+});
+
+function payroll() {
+  return D({
+    fee_log: [
+      { id: 'FE-1', driver: 'Rahmad', jumlah: 15000, paid: false },
+      { id: 'FE-2', driver: 'Rahmad', jumlah: 5000, paid: true },
+      { id: 'FE-3', driver: 'Saka', jumlah: 300000, paid: false },
+    ],
+    gaji_comp: {
+      Rahmad: { pokok: 3000000, potongan: 50000, bpjs: 100000, angsuran: 200000, dibayar: 0 },
+      Saka: { pokok: 2500000, potongan: 0, bpjs: 0, angsuran: 0, dibayar: 1000000 },
+    },
+    gaji_rw: [{ id: 'GJ-1', driver: 'Rahmad', jumlah: 1, tgl: '2026-12-01', created_at: '2026-12-01T10:00:00.000Z' }],
+    kasbon: [
+      { id: 'KB-1', driver: 'Rahmad', jumlah: 400000, tgl: '2026-11-30', created_at: '2026-11-30T10:00:00.000Z' },
+      { id: 'KB-2', driver: 'Rahmad', jumlah: 300000, tgl: '2026-12-01', created_at: '2026-12-01T11:00:00.000Z' },
+      { id: 'KB-3', driver: 'Saka', jumlah: 100000, tgl: '2026-12-10', created_at: '2026-12-10T08:00:00.000Z' },
+    ],
+  });
+}
+
+test('unpaidFee', () => {
+  expect(C.unpaidFee(payroll(), 'Rahmad')).toBe(15000);
+  expect(C.unpaidFee(payroll(), 'Saka')).toBe(300000);
+});
+test('kasbonSinceLastGaji uses timestamps', () => {
+  expect(C.kasbonSinceLastGaji(payroll(), 'Rahmad')).toBe(300000);
+  expect(C.kasbonSinceLastGaji(payroll(), 'Saka')).toBe(100000);
+});
+test('gajiNet and gajiSisa use one formula (kasbon included)', () => {
+  // 3.000.000 + 15.000 − 50.000 − 100.000 − 200.000 − 300.000
+  expect(C.gajiNet(payroll(), 'Rahmad')).toBe(2365000);
+  expect(C.gajiSisa(payroll(), 'Rahmad')).toBe(2365000);
+  // 2.500.000 + 300.000 − 100.000 = 2.700.000; dibayar 1.000.000
+  expect(C.gajiNet(payroll(), 'Saka')).toBe(2700000);
+  expect(C.gajiSisa(payroll(), 'Saka')).toBe(1700000);
+  const over = payroll();
+  over.gaji_comp.Saka.dibayar = 9000000;
+  expect(C.gajiSisa(over, 'Saka')).toBe(0);
+});
+
+test('labaRugi from setoran and pengeluaran', () => {
+  const d = D({
+    setoran: [
+      { id: 'ST-1', driver: 'Rahmad', tgl: '2026-12-05', tipe_setoran: 'travel', jumlah_kotor: 900000, total_biaya: 150000, biaya_detail: [{ nama: 'BBM', jumlah: 150000 }], jumlah: 750000 },
+      { id: 'ST-2', driver: 'Saka', tgl: '2026-12-06', tipe_setoran: 'rental', jumlah_kotor: 1500000, total_biaya: 0, biaya_detail: [], jumlah: 1500000 },
+      { id: 'ST-3', driver: 'Saka', tgl: '2026-11-30', tipe_setoran: 'travel', jumlah_kotor: 999999, total_biaya: 0, biaya_detail: [], jumlah: 999999 },
+    ],
+    biaya: [
+      { id: 'BY-1', kategori: 'Gaji Driver', tgl: '2026-12-10', nama: 'Gaji Rahmad', jumlah: 2000000, driver: 'Rahmad' },
+      { id: 'BY-2', kategori: 'Pajak Kendaraan', tgl: '2026-12-11', nama: 'Pajak', jumlah: 500000, driver: null },
+    ],
+  });
+  const all = C.labaRugi(d, { dari: '2026-12-01', sampai: '2026-12-31', driver: 'all' });
+  expect(all).toEqual({
+    pendapatan: 2400000, travel: 900000, rental: 1500000, biayaPerjalanan: 150000,
+    pengeluaranByKat: { 'Biaya Perjalanan': 150000, 'Gaji Driver': 2000000, 'Pajak Kendaraan': 500000 },
+    totalPengeluaran: 2650000, laba: -250000,
+  });
+  const rh = C.labaRugi(d, { dari: '2026-12-01', sampai: '2026-12-31', driver: 'Rahmad' });
+  expect(rh.pendapatan).toBe(900000);
+  expect(rh.totalPengeluaran).toBe(2150000);
+  expect(rh.laba).toBe(-1250000);
+});
+
+test('backup rejects two orders on the same seat of one trip', () => {
+  const d = D({ pesanan: [T(), T({ id: 'x', seats: [1] })] });
+  expect(C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: d })).ok).toBe(false);
+});

@@ -1,0 +1,214 @@
+// Perhitungan murni Hamco Trans (tanpa tampilan, tanpa penyimpanan). Semua uang dalam rupiah.
+
+export const CARS = Object.freeze({
+  hiace: { nama: 'Hiace', kursi: 9, rows: [[1], [2, 3], [4, 5, 6], [7, 8, 9]], supirAwal: 'Rahmad' },
+  hyundai: { nama: 'Hyundai', kursi: 7, rows: [[1], [2, 3], [4, 5], [6, 7]], supirAwal: 'Saka' },
+});
+export const DRIVERS = Object.freeze(['Rahmad', 'Saka']);
+export const RUTE = Object.freeze(['Lubuk Sikaping - Padang', 'Padang - Lubuk Sikaping']);
+export const JADWAL = Object.freeze(['10.00 - Pagi', '17.00 - Sore']);
+export const STATUS = Object.freeze(['Menunggu', 'Jalan', 'Selesai', 'Batal']);
+export const FEE_TV = 5000;
+export const FEE_RT = 100000;
+
+const APP = 'hamco-trans';
+const VERSION = 2;
+const DAY = 86400000;
+
+export function emptyData() {
+  const comp = () => ({ pokok: 3000000, potongan: 0, bpjs: 0, angsuran: 0, dibayar: 0 });
+  return {
+    version: VERSION,
+    pesanan: [], setoran: [], biaya: [], fee_log: [], gaji_rw: [], kasbon: [],
+    gaji_comp: { Rahmad: comp(), Saka: comp() },
+    logs: [], laporan_periode: [], locks: [],
+    settings: { pin: '1234', lapLocked: false },
+    meta: { lastAutoBackup: null, lastShareBackup: null },
+  };
+}
+
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isStr = (x) => typeof x === 'string';
+const isDate = (x) => isStr(x) && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+
+function validOrder(p) {
+  if (!isObj(p) || !isStr(p.id) || !isStr(p.nama) || !DRIVERS.includes(p.driver) || !(p.armada in CARS)) return false;
+  if (!STATUS.includes(p.status)) return false;
+  if (p.tipe === 'travel') {
+    if (!isDate(p.tgl) || !RUTE.includes(p.rute) || !JADWAL.includes(p.jadwal) || !Array.isArray(p.seats)) return false;
+    return p.seats.every((s) => Number.isInteger(s) && s >= 1 && s <= CARS[p.armada].kursi);
+  }
+  if (p.tipe === 'rental') return isDate(p.mulai) && isDate(p.selesai);
+  return false;
+}
+
+// Memeriksa bentuk data; mengembalikan true/false.
+export function validateData(d) {
+  if (!isObj(d)) return false;
+  for (const k of ['pesanan', 'setoran', 'biaya', 'fee_log', 'gaji_rw', 'kasbon']) if (!Array.isArray(d[k])) return false;
+  if (!isObj(d.gaji_comp) || !DRIVERS.every((n) => isObj(d.gaji_comp[n]))) return false;
+  if (!isObj(d.settings) || !isStr(d.settings.pin)) return false;
+  const ids = new Set();
+  const seatKeys = new Set();
+  for (const p of d.pesanan) {
+    if (!validOrder(p) || ids.has(p.id)) return false;
+    ids.add(p.id);
+    if (p.tipe === 'travel' && p.status !== 'Batal') {
+      for (const s of p.seats) {
+        const k = `${p.tgl}|${p.rute}|${p.jadwal}|${p.armada}|${s}`;
+        if (seatKeys.has(k)) return false; // kursi dobel
+        seatKeys.add(k);
+      }
+    }
+  }
+  for (const s of d.setoran) if (!isObj(s) || !isStr(s.id) || !DRIVERS.includes(s.driver)) return false;
+  for (const k of ['biaya', 'fee_log', 'gaji_rw', 'kasbon']) {
+    for (const x of d[k]) if (!isObj(x) || !isStr(x.id) || typeof x.jumlah !== 'number') return false;
+  }
+  return true;
+}
+
+function withDefaults(d) {
+  const e = emptyData();
+  return {
+    ...e, ...d,
+    version: VERSION,
+    logs: Array.isArray(d.logs) ? d.logs : [],
+    laporan_periode: Array.isArray(d.laporan_periode) ? d.laporan_periode : [],
+    locks: Array.isArray(d.locks) ? d.locks : [],
+    settings: { ...e.settings, ...d.settings },
+    meta: { ...e.meta, ...(isObj(d.meta) ? d.meta : {}) },
+  };
+}
+
+export function serializeBackup(data, now = new Date()) {
+  return JSON.stringify({ app: APP, version: VERSION, createdAt: now.toISOString(), data });
+}
+
+export function parseBackup(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { return { ok: false, error: 'BACKUP_INVALID' }; }
+  if (!isObj(j) || j.app !== APP || !Number.isInteger(j.version)) return { ok: false, error: 'BACKUP_INVALID' };
+  if (j.version > VERSION) return { ok: false, error: 'BACKUP_NEWER' };
+  if (j.version !== VERSION || !validateData(j.data)) return { ok: false, error: 'BACKUP_INVALID' };
+  return { ok: true, data: withDefaults(j.data) };
+}
+
+// ── Tanggal ──
+function toUTC(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+function dateStr(t) {
+  const d = new Date(t);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+// Sama seperti file pemilik: selisih hari selesai − mulai, minimal 1.
+export function rentalDays(mulai, selesai) {
+  return Math.max(1, Math.round((toUTC(selesai) - toUTC(mulai)) / DAY));
+}
+export function datesOf(p) {
+  if (p.tipe !== 'rental') return p.tgl ? [p.tgl] : [];
+  const out = [];
+  for (let t = toUTC(p.mulai); t <= toUTC(p.selesai); t += DAY) out.push(dateStr(t));
+  return out;
+}
+const aktif = (p) => p.status === 'Menunggu' || p.status === 'Jalan';
+
+// ── Kursi & bentrok ──
+const sameTrip = (p, t) => p.tipe === 'travel' && p.tgl === t.tgl && p.rute === t.rute && p.jadwal === t.jadwal && p.armada === t.armada;
+
+export function bookedSeats(data, trip, skipId = null) {
+  const out = [];
+  for (const p of data.pesanan) if (p.id !== skipId && p.status !== 'Batal' && sameTrip(p, trip)) out.push(...p.seats);
+  return out;
+}
+
+export function tripDriver(data, trip, skipId = null) {
+  const p = data.pesanan.find((x) => x.id !== skipId && x.status !== 'Batal' && sameTrip(x, trip));
+  return p ? p.driver : null;
+}
+
+// Mengembalikan null bila boleh, atau kode bentrok.
+export function travelConflict(data, t, skipId = null) {
+  for (const p of data.pesanan) {
+    if (p.id === skipId || p.status === 'Batal' || p.tipe !== 'travel') continue;
+    if (p.tgl !== t.tgl || p.jadwal !== t.jadwal) continue;
+    if (sameTrip(p, t)) {
+      if (p.driver !== t.driver) return 'DRIVER_TRIP';
+      continue;
+    }
+    if (p.armada === t.armada) return 'CAR_BUSY';
+    if (p.driver === t.driver) return 'DRIVER_BUSY';
+  }
+  const rentalBusy = data.pesanan.some((p) => p.id !== skipId && p.tipe === 'rental' && aktif(p) &&
+    (p.armada === t.armada || p.driver === t.driver) && datesOf(p).includes(t.tgl));
+  return rentalBusy ? 'RENTAL_ACTIVE' : null;
+}
+
+// Pesanan aktif yang bentrok dengan rental baru (mobil atau supir sama, tanggal bertumpuk).
+export function rentalConflict(data, { armada, driver, mulai, selesai }, skipId = null) {
+  const range = datesOf({ tipe: 'rental', mulai, selesai });
+  return data.pesanan
+    .filter((p) => p.id !== skipId && aktif(p) && (p.armada === armada || p.driver === driver) && datesOf(p).some((d) => range.includes(d)))
+    .map((p) => p.id);
+}
+
+// ── Setoran & fee ──
+export function uncoveredOrders(data, driver, tgl, tipe) {
+  const covered = new Set(data.setoran.flatMap((s) => s.pesanan_ids || []));
+  return data.pesanan.filter((p) => p.status !== 'Batal' && p.driver === driver && p.tipe === tipe &&
+    !covered.has(p.id) && datesOf(p).includes(tgl));
+}
+
+export function feeFor(p) {
+  if (p.tipe === 'travel') return FEE_TV * (p.pnp || (p.seats || []).length);
+  if (p.tipe === 'rental') return FEE_RT * (p.hari || rentalDays(p.mulai, p.selesai));
+  return 0;
+}
+
+export function unpaidFee(data, driver) {
+  return data.fee_log.filter((f) => f.driver === driver && !f.paid).reduce((s, f) => s + num(f.jumlah), 0);
+}
+
+function lastGajiAt(data, driver) {
+  const ts = data.gaji_rw.filter((g) => g.driver === driver).map((g) => g.created_at || g.tgl || '');
+  return ts.length ? ts.sort().pop() : '';
+}
+
+export function kasbonSinceLastGaji(data, driver) {
+  const last = lastGajiAt(data, driver);
+  return data.kasbon.filter((k) => k.driver === driver && (!last || (k.created_at || k.tgl || '') > last))
+    .reduce((s, k) => s + num(k.jumlah), 0);
+}
+
+// Satu rumus gaji untuk semua layar.
+export function gajiNet(data, driver) {
+  const c = data.gaji_comp[driver] || {};
+  return num(c.pokok) + unpaidFee(data, driver) - num(c.potongan) - num(c.bpjs) - num(c.angsuran) - kasbonSinceLastGaji(data, driver);
+}
+
+export function gajiSisa(data, driver) {
+  return Math.max(0, gajiNet(data, driver) - num((data.gaji_comp[driver] || {}).dibayar));
+}
+
+// ── Laba rugi ──
+export function labaRugi(data, { dari, sampai, driver = 'all' }) {
+  const inRange = (t) => isStr(t) && t >= dari && t <= sampai;
+  const stor = data.setoran.filter((s) => inRange(s.tgl) && (driver === 'all' || s.driver === driver));
+  const travel = stor.filter((s) => (s.tipe_setoran || 'travel') === 'travel').reduce((a, s) => a + num(s.jumlah_kotor), 0);
+  const rental = stor.filter((s) => s.tipe_setoran === 'rental').reduce((a, s) => a + num(s.jumlah_kotor), 0);
+  const biayaPerjalanan = stor.reduce((a, s) => a + num(s.total_biaya), 0);
+  const pengeluaranByKat = {};
+  if (biayaPerjalanan > 0) pengeluaranByKat['Biaya Perjalanan'] = biayaPerjalanan;
+  for (const b of data.biaya) {
+    if (!inRange(b.tgl)) continue;
+    if (driver !== 'all' && b.driver !== driver) continue;
+    const k = b.kategori || 'Lain-lain';
+    pengeluaranByKat[k] = (pengeluaranByKat[k] || 0) + num(b.jumlah);
+  }
+  const totalPengeluaran = Object.values(pengeluaranByKat).reduce((a, v) => a + v, 0);
+  const pendapatan = travel + rental;
+  return { pendapatan, travel, rental, biayaPerjalanan, pengeluaranByKat, totalPengeluaran, laba: pendapatan - totalPengeluaran };
+}
