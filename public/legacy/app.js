@@ -194,7 +194,7 @@ function redrawFS() {
   $('ssel').style.display = n ? 'flex' : 'none';
   if (n) { $('ssel-t').textContent = 'Kursi ' + selS.join(', '); $('ssel-c').textContent = n; }
 }
-function simpan(force, memberChoice) {
+function simpan(force) {
   var nama = $('f-nama').value.trim(), t = curTrip(), drv = $('f-drv').value;
   if (!nama || !t.tgl || !selS.length) { T('Isi nama, tanggal, dan pilih kursi', 'err'); return; }
   var hpRaw = $('f-hp').value.trim(), hp = hpRaw ? C.normalizePhone(hpRaw) : '';
@@ -209,23 +209,11 @@ function simpan(force, memberChoice) {
     confirmM('Pesanan dobel?', dup.nama + (dup.hp ? ' / ' + dup.hp : '') + ' sudah ada di trip ini (kursi ' + dup.seats.join(', ') + '). Tetap simpan?', 'Ya, simpan', function () { simpan(true); });
     return;
   }
-  var mem = hp ? C.memberByHp(DATA, hp) : null, mst = mem ? C.memberStats(DATA, mem.id) : null, diskon = [];
-  if (mem && mst.available > 0) {
-    if (!memberChoice) {
-      $('m-title').textContent = 'Potongan member'; $('m-sub').textContent = mem.id;
-      $('m-body').innerHTML = '<div style="font-size:12px;margin-bottom:12px"><b>' + escH(mem.nama) + ' (' + escH(mem.id) + ')</b> berhak ' + mst.available + ' kursi Rp 50.000. Pakai sekarang?</div>' +
-        '<div style="display:flex;gap:7px"><button class="btn-pr" style="background:#eee;color:#333" id="mb-nanti">Nanti saja</button><button class="btn-pr" style="background:#6b21a8" id="mb-pakai">Pakai</button></div>';
-      $('mb-nanti').onclick = function () { closeM(); simpan(true, 'no'); };
-      $('mb-pakai').onclick = function () { closeM(); simpan(true, 'yes'); };
-      $('mov').classList.remove('h');
-      return;
-    }
-    if (memberChoice === 'yes') diskon = selS.slice(0, mst.available);
-  }
+  var diskon = hp ? C.memberDiscountSeats(DATA, hp, selS) : []; // otomatis, tidak bisa ditumpuk
   var id = nextPesananId();
   var p = { id: id, tipe: 'travel', nama: nama, hp: hp, rute: t.rute, armada: curArm, driver: drv, tgl: t.tgl, jadwal: t.jadwal, seats: selS.slice(), pnp: selS.length, diskonSeats: diskon, catatan: $('f-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
   DATA.pesanan.unshift(p); addLog('pesanan', 'Pesanan baru ' + id, nama + ' · kursi ' + p.seats.join(', '), '#2980b9'); persist();
-  selS = []; ['f-nama', 'f-hp', 'f-cat'].forEach(function (x) { $(x).value = ''; });
+  selS = []; ['f-nama', 'f-hp', 'f-cat'].forEach(function (x) { $(x).value = ''; }); memberHint();
   onTripChange(); renderDash();
   showSaved(p);
 }
@@ -290,7 +278,7 @@ function showAC(namaId, hpId, acId) {
     var row = document.createElement('div');
     row.style.cssText = 'padding:9px 12px;cursor:pointer;border-bottom:.5px solid var(--bd);display:flex;align-items:center;gap:9px';
     row.innerHTML = '<div style="width:28px;height:28px;border-radius:50%;background:var(--pr);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">' + escH(x.nama.charAt(0).toUpperCase()) + '</div><div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600">' + escH(x.nama) + '</div><div style="font-size:10px;color:var(--mt)">' + escH(x.hp || 'Belum ada HP') + '</div></div><div style="font-size:9px;color:var(--mt);background:#eaf4fb;padding:1px 6px;border-radius:20px">' + x.count + 'x</div>';
-    row.onclick = function () { $(namaId).value = x.nama; if (x.hp) $(hpId).value = x.hp; ac.style.display = 'none'; };
+    row.onclick = function () { $(namaId).value = x.nama; if (x.hp) $(hpId).value = x.hp; ac.style.display = 'none'; if (hpId === 'f-hp') memberHint(); };
     ac.appendChild(row);
   });
 }
@@ -921,4 +909,11 @@ function waMember(id) {
 function kartuMember(id) {
   var m = memberOf(id); if (!m) return;
   S.shareText(C.memberCardText(m, C.memberStats(DATA, id)), 'Kartu member ' + m.id).then(function (r) { if (r === 'copied') T('Kartu member disalin'); }, function () {});
+}
+
+function memberHint() {
+  var el = $('f-member'), hp = C.normalizePhone($('f-hp').value), m = hp ? C.memberByHp(DATA, hp) : null;
+  if (!m) { el.innerHTML = ''; return; }
+  var st = C.memberStats(DATA, m.id), next = st.available ? 'kursi berikutnya' : 'kursi ke-' + (5 - st.progress + 1) + ' dari sekarang';
+  el.innerHTML = '<div class="pill" style="background:#f3e8ff;color:#6b21a8;display:block;padding:6px 9px;margin-bottom:7px;font-size:10px">Member ' + escH(m.id) + ' · ' + escH(m.nama) + ' · ' + st.progress + '/5 kursi · ' + next + ' otomatis Rp 50.000</div>';
 }

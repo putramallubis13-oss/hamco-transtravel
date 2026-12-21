@@ -404,13 +404,31 @@ export function registerMember(data, { nama, hp, now = new Date().toISOString() 
   return { ok: true, member };
 }
 
-// paid: kursi bayar normal dari pesanan Selesai; used: kursi potongan di pesanan yang tidak batal.
+// paid: kursi bayar normal (pesanan tidak batal); used: kursi Rp 50.000 yang sudah diberikan.
+// Kursi berikutnya jadi Rp 50.000 bila paid >= 5 × (used + 1). Tidak bisa ditumpuk.
+function memberCounts(data, hp) {
+  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === hp && p.status !== 'Batal');
+  const used = mine.reduce((a, p) => a + (p.diskonSeats || []).length, 0);
+  const paid = mine.reduce((a, p) => a + p.seats.length, 0) - used;
+  return { paid, used };
+}
+
 export function memberStats(data, memberId) {
   const m = (data.members || []).find((x) => x.id === memberId);
-  if (!m) return { paid: 0, progress: 0, earned: 0, used: 0, available: 0 };
-  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === m.hp);
-  const paid = mine.filter((p) => p.status === 'Selesai').reduce((a, p) => a + p.seats.filter((s) => !(p.diskonSeats || []).includes(s)).length, 0);
-  const used = mine.filter((p) => p.status !== 'Batal').reduce((a, p) => a + (p.diskonSeats || []).length, 0);
-  const earned = Math.floor(paid / MEMBER_TARGET);
-  return { paid, progress: paid % MEMBER_TARGET, earned, used, available: Math.max(0, earned - used) };
+  if (!m) return { paid: 0, used: 0, progress: 0, available: 0 };
+  const { paid, used } = memberCounts(data, m.hp);
+  const available = paid >= MEMBER_TARGET * (used + 1) ? 1 : 0;
+  return { paid, used, progress: Math.min(MEMBER_TARGET, Math.max(0, paid - MEMBER_TARGET * used)), available };
+}
+
+// Kursi mana dari pesanan baru yang otomatis Rp 50.000 (urut nomor kursi).
+export function memberDiscountSeats(data, hp, seats) {
+  const m = memberByHp(data, hp);
+  if (!m) return [];
+  let { paid, used } = memberCounts(data, m.hp);
+  const out = [];
+  for (const s of [...seats].sort((a, b) => a - b)) {
+    if (paid >= MEMBER_TARGET * (used + 1)) { out.push(s); used++; } else paid++;
+  }
+  return out;
 }

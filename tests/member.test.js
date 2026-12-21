@@ -18,23 +18,38 @@ test('registerMember: auto code, normalised HP, one member per HP', () => {
   expect(C.memberByHp(d, '')).toBeNull();
 });
 
-test('memberStats: only Selesai seats count, every 5 earns 1, discount seats do not count, cancelled discount returns', () => {
+test('memberStats counts booked (not cancelled) seats; discount seats tracked separately', () => {
   const d = C.emptyData();
   C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
-  d.pesanan.push(
-    T({ id: 'a', seats: [1, 2, 3] }), T({ id: 'b', tgl: '2026-12-02', seats: [1] }),
-    T({ id: 'c', tgl: '2026-12-03', seats: [2], status: 'Menunggu' }), T({ id: 'd', tgl: '2026-12-04', seats: [5], status: 'Batal' }),
-    T({ id: 'o', hp: '081300000000', tgl: '2026-12-05', seats: [1, 2, 3, 4, 5] }),
-  );
-  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 4, progress: 4, earned: 0, used: 0, available: 0 });
-  d.pesanan.find((p) => p.id === 'c').status = 'Selesai';
-  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 5, progress: 0, earned: 1, used: 0, available: 1 });
-  d.pesanan.push(T({ id: 'e', tgl: '2026-12-06', seats: [7, 8], diskonSeats: [7], status: 'Menunggu' }));
-  expect(C.memberStats(d, 'HTM-001')).toMatchObject({ used: 1, available: 0, paid: 5 });
-  d.pesanan.find((p) => p.id === 'e').status = 'Selesai';
-  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 6, progress: 1, earned: 1, used: 1, available: 0 }); // seat 8 counts, 7 does not
-  d.pesanan.find((p) => p.id === 'e').status = 'Batal';
-  expect(C.memberStats(d, 'HTM-001')).toMatchObject({ used: 0, available: 1, paid: 5 });
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3] }), T({ id: 'c', tgl: '2026-12-03', seats: [2], status: 'Menunggu' }),
+    T({ id: 'd', tgl: '2026-12-04', seats: [5], status: 'Batal' }), T({ id: 'o', hp: '081300000000', seats: [4, 5, 6, 7, 8] }));
+  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 4, used: 0, progress: 4, available: 0 });
+});
+
+test('owner example: 3 seats before, books 4 now -> 6th seat Rp 50.000, 7th starts the next round', () => {
+  const d = C.emptyData();
+  C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3] }));
+  expect(C.memberDiscountSeats(d, '081234567890', [2, 3, 4, 5])).toEqual([4]);
+  d.pesanan.push(T({ id: 'b', tgl: '2026-12-09', seats: [2, 3, 4, 5], pnp: 4, diskonSeats: [4], status: 'Menunggu' }));
+  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 6, used: 1, progress: 1, available: 0 });
+});
+
+test('discount is automatic, never stacks, one seat per round even in a big booking', () => {
+  const d = C.emptyData();
+  C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
+  expect(C.memberDiscountSeats(d, '081234567890', [1, 2, 3, 4, 5, 6, 7, 8, 9])).toEqual([6]);
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3, 4, 5] }));
+  expect(C.memberStats(d, 'HTM-001')).toMatchObject({ progress: 5, available: 1 });
+  expect(C.memberDiscountSeats(d, '081234567890', [7, 8])).toEqual([7]);
+  expect(C.memberDiscountSeats(d, '081300000000', [7, 8])).toEqual([]); // not a member
+});
+
+test('cancelled discount order gives the discount back to the next booking', () => {
+  const d = C.emptyData();
+  C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3, 4, 5] }), T({ id: 'b', tgl: '2026-12-09', seats: [1], diskonSeats: [1], status: 'Batal' }));
+  expect(C.memberDiscountSeats(d, '081234567890', [3])).toEqual([3]);
 });
 
 test('memberMessage: progress or reward', () => {

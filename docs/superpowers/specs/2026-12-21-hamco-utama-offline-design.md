@@ -68,3 +68,10 @@ Sinkron antar-HP, APK Driver, harga tiket, dan servis kendaraan.
 - **Saat input pesanan:** kalau member berhak potongan, admin ditanya "Pakai sekarang?". Kursi yang dipakai ditandai HARGA MEMBER Rp 50.000 di tiket WA, di daftar penumpang supir, dan di kartu pesanan.
 - **Setelah "Selesai semua":** muncul daftar member di trip itu, masing-masing dengan tombol WA pengingat (progres x/5, atau "berhak potongan").
 - **Fee supir** tidak berubah.
+
+### Revisi pemilik (21-12-2026 17:22)
+- **Otomatis:** potongan dipasang otomatis, tanpa pertanyaan "Pakai sekarang?", dan tidak bisa ditumpuk.
+- **Kapan dihitung:** saat dipesan (pesanan yang tidak batal), bukan saat trip Selesai.
+- **Urutan kursi:** kursi ke-6 jadi Rp 50.000, dan kursi ke-7 menjadi hitungan pertama putaran berikutnya. Contoh: sebelumnya 3 kursi, lalu pesan 4 kursi. Kursi ke-4 dan ke-5 bayar normal, kursi ke-6 Rp 50.000, kursi ke-7 dihitung 1/5.
+- **Rumus:** kursi berikutnya Rp 50.000 bila kursi berbayar ≥ 5 × (jumlah potongan yang sudah diberikan + 1).
+- **Pembatalan:** kalau pesanan yang berisi kursi potongan dibatalkan, jatahnya kembali ke pesanan berikutnya.
