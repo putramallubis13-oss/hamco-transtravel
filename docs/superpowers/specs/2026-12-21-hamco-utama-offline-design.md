@@ -81,3 +81,10 @@ Sinkron antar-HP, APK Driver, harga tiket, dan servis kendaraan.
 - **Potongan:** tetap otomatis dan tidak bisa ditumpuk.
 - **Kursi baru:** kursi dalam pesanan baru dihitung berurutan, dilanjutkan dari jumlah kursi yang sudah Selesai.
 - **Pesanan yang belum selesai:** kursinya tidak ikut dihitung. Tapi kalau pesanan itu sudah memakai potongan, jatah itu tetap terpakai, jadi potongan tidak bisa dipakai dua kali.
+
+### Keputusan pemilik (21-12-2026 17:45)
+- **Kursi sebelum daftar:** kursi yang dinaiki sebelum mendaftar member tidak dihitung. Hitungan dimulai dari waktu daftar.
+- **Edit dan hapus member:** sekarang tersedia. Kalau No. HP diganti, pesanan member itu ikut pindah ke nomor baru.
+- **Konfirmasi:** buka kunci bulan perlu konfirmasi.
+- **Tombol Kembali Android:** menutup jendela yang terbuka, lalu pindah ke Beranda, lalu bertanya sebelum keluar.
+- **Tampilan aplikasi:** ikon dan layar pembuka memakai logo Hamco.
