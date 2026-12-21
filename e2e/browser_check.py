@@ -65,3 +65,4 @@ try:
 finally:
   srv.kill()
 print('ERRORS:',errors)
+sys.exit(1 if errors else 0)
