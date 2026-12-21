@@ -144,7 +144,7 @@ try:
     nxtd = (date.today().replace(day=1) + timedelta(days=32)).replace(day=2).isoformat()
     pg.fill('#b-tgl', nxtd); pg.click('#btn-biaya')
     check(pg.evaluate('DATA.biaya.filter(b=>b.nama==="Cuci mobil").length') == 1, 'next month stays open while this month is locked')
-    pg.click('#lv-bln'); pg.click('#bln-lock'); pg.wait_for_timeout(150)
+    pg.click('#lv-bln'); pg.click('#bln-lock'); pg.click('#m-ok'); pg.wait_for_timeout(150)
     check('Kunci' in pg.inner_text('#bln-lock') and pg.evaluate('DATA.settings.lockedMonths.length') == 0, 'month can be unlocked')
     # PIN change persists
     tab('kontrol'); pg.fill('#pin-lama', '1234'); pg.fill('#pin-baru', '4321'); pg.fill('#pin-konfirm', '4321'); pg.click('button:has-text("Ganti PIN")')
@@ -166,7 +166,7 @@ try:
     # membership: potongan dipakai saat pesan
     tab('member'); check('2/5' in pg.inner_text('#mb-list'), 'member progress 2/5 after restore')
     pg.fill('#mb-nama', 'Dodi'); pg.fill('#mb-hp', '081300000000'); pg.click('#mb-daftar')
-    pg.evaluate('''() => { DATA.pesanan.push({id:'OLD-1',tipe:'travel',nama:'Dodi',hp:'081300000000',rute:'Padang - Lubuk Sikaping',armada:'hyundai',driver:'Saka',tgl:'2026-11-02',jadwal:'10.00 - Pagi',seats:[1,2,3,4,5],pnp:5,catatan:'',status:'Selesai',histori:[]}); persist(); renderMember(); }''')
+    pg.evaluate('''() => { DATA.pesanan.push({id:'OLD-1',tipe:'travel',nama:'Dodi',hp:'081300000000',rute:'Padang - Lubuk Sikaping',armada:'hyundai',driver:'Saka',tgl:'2026-11-02',jadwal:'10.00 - Pagi',seats:[1,2,3,4,5],pnp:5,catatan:'',status:'Selesai',histori:[],created_at:new Date().toISOString()}); persist(); renderMember(); }''')
     check('1 kursi Rp 50.000' in pg.inner_text('#mb-list'), 'member with 5 seats has a discount seat')
     tab('tambah'); pg.select_option('#f-jadwal', '17.00 - Sore'); pg.fill('#f-nama', 'Dodi'); pg.fill('#f-hp', '081300000000')
     pg.dispatch_event('#f-hp', 'input')
@@ -178,6 +178,18 @@ try:
     pg.click('#m-body button:has-text("Tutup")'); tab('member')
     check('1 kursi Rp 50.000' not in pg.inner_text('#mb-list') and '0/5' in pg.inner_text('#mb-list'), 'discount used; unfinished seats not counted yet (0/5)')
     pg.screenshot(path=f'{OUT}/9-member.png')
+    # edit & hapus member
+    pg.click('#mb-list .card:has-text("HTM-002") button:has-text("Edit")'); pg.wait_for_selector('#mov:not(.h)')
+    pg.fill('#me-nama', 'Dodi Saputra'); pg.click('#m-body button:has-text("Simpan")'); pg.wait_for_timeout(150)
+    check('Dodi Saputra' in pg.inner_text('#mb-list'), 'member can be renamed')
+    pg.fill('#mb-nama', 'Hapus Saya'); pg.fill('#mb-hp', '081377777777'); pg.click('#mb-daftar')
+    pg.click('#mb-list .card:has-text("Hapus Saya") button:has-text("Edit")'); pg.click('#m-body button:has-text("Hapus member")'); pg.click('#m-ok'); pg.wait_for_timeout(150)
+    check('Hapus Saya' not in pg.inner_text('#mb-list'), 'member can be deleted after confirmation')
+    # tombol Kembali (Android): tutup jendela, lalu ke Beranda
+    pg.click('#mb-list .card:has-text("HTM-002") button:has-text("Edit")'); pg.wait_for_selector('#mov:not(.h)')
+    pg.evaluate('htBack()'); check(pg.locator('#mov.h').count() == 1, 'Back closes an open window')
+    pg.evaluate('htBack()'); check(pg.locator('#pg-dashboard.active').count() == 1, 'Back from another tab goes to Beranda')
+    pg.evaluate('htBack()'); check('Keluar' in pg.inner_text('#m-title'), 'Back on Beranda asks before leaving'); pg.click('#m-body button:has-text("Tidak")')
     did = pg.evaluate("DATA.pesanan.find(p=>p.nama==='Dodi'&&p.tgl!=='2026-11-02').id")
     pg.evaluate(f"openEdit('{did}')"); pg.fill('#e-hp', '081399999999'); pg.click('#m-body button:has-text("Simpan")')
     check('potongan member' in toast() and pg.evaluate(f"DATA.pesanan.find(p=>p.id==='{did}').hp") == '081300000000', 'HP of an order with a member discount cannot be changed')

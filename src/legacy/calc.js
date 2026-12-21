@@ -407,9 +407,11 @@ export function registerMember(data, { nama, hp, now = new Date().toISOString() 
 // Hitungan member berurutan menurut urutan pesanan dibuat. Setelah kursi Rp 50.000 terakhir,
 // hitungan mulai lagi hanya dari kursi sesudahnya (sisa lama hangus) — jadi tidak bisa ditumpuk.
 // Kursi dihitung bila tripnya Selesai.
-function memberLedger(data, hp) {
+function memberLedger(data, m) {
   const key = (p) => p.created_at || `${p.tgl} ${p.jadwal}`; // urutan dibuat; data lama: tanggal trip
-  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === hp && p.status !== 'Batal')
+  const since = m.created_at || '';
+  const afterJoin = (p) => (p.created_at ? p.created_at >= since : p.tgl >= since.slice(0, 10)); // sebelum daftar tidak dihitung
+  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === m.hp && p.status !== 'Batal' && afterJoin(p))
     .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)); // lama → baru
   const used = mine.reduce((a, p) => a + (p.diskonSeats || []).length, 0);
   const paid = mine.filter((p) => p.status === 'Selesai').reduce((a, p) => a + p.seats.filter((x) => !(p.diskonSeats || []).includes(x)).length, 0);
@@ -427,7 +429,7 @@ function memberLedger(data, hp) {
 export function memberStats(data, memberId) {
   const m = (data.members || []).find((x) => x.id === memberId);
   if (!m) return { paid: 0, used: 0, progress: 0, available: 0 };
-  const { paid, used, progress } = memberLedger(data, m.hp);
+  const { paid, used, progress } = memberLedger(data, m);
   return { paid, used, progress: Math.min(MEMBER_TARGET, progress), available: progress >= MEMBER_TARGET ? 1 : 0 };
 }
 
@@ -435,10 +437,30 @@ export function memberStats(data, memberId) {
 export function memberDiscountSeats(data, hp, seats) {
   const m = memberByHp(data, hp);
   if (!m) return [];
-  let c = Math.min(MEMBER_TARGET, memberLedger(data, m.hp).progress);
+  let c = Math.min(MEMBER_TARGET, memberLedger(data, m).progress);
   const out = [];
   for (const x of [...seats].sort((a, b) => a - b)) {
     if (c >= MEMBER_TARGET) { out.push(x); c = 0; } else c++;
   }
   return out;
+}
+
+export function updateMember(data, id, { nama, hp }) {
+  const m = (data.members || []).find((x) => x.id === id);
+  if (!m) return { ok: false, error: 'NOT_FOUND' };
+  const n = String(nama || '').trim();
+  if (!n) return { ok: false, error: 'NAME_REQUIRED' };
+  const h = normalizePhone(hp);
+  if (!h) return { ok: false, error: 'PHONE_INVALID' };
+  const other = memberByHp(data, h);
+  if (other && other.id !== id) return { ok: false, error: 'HP_TAKEN' };
+  if (h !== m.hp) for (const p of data.pesanan) if (p.hp === m.hp) p.hp = h; // pesanan member ikut pindah nomor
+  m.nama = n; m.hp = h;
+  return { ok: true, member: m };
+}
+
+export function deleteMember(data, id) {
+  const before = (data.members || []).length;
+  data.members = (data.members || []).filter((m) => m.id !== id);
+  return data.members.length < before;
 }

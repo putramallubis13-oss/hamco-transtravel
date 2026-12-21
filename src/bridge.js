@@ -2,6 +2,7 @@
 import './legacy/style.css';
 import './legacy/icons.css';
 import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import * as calc from './legacy/calc.js';
 import { ticketText, manifestText, slipText, tripReportText, memberMessage, memberCardText } from './legacy/texts.js';
 import { buildLrPdf, buildMonthPdf } from './legacy/pdf.js';
@@ -41,6 +42,10 @@ window.HTStore = {
   shareMonthPdf: (name, rep, meta) => sharePdf(name, buildMonthPdf(rep, meta), 'Laporan Bulanan Hamco Trans'),
   openWhatsApp,
   shareText,
+  exitApp: () => (Capacitor.isNativePlatform() ? App.exitApp() : undefined),
 };
+
+// Tombol Kembali Android: diatur aplikasi (tutup jendela → Beranda → tanya keluar).
+if (Capacitor.isNativePlatform()) App.addListener('backButton', () => window.htBack && window.htBack());
 
 window.dispatchEvent(new Event('ht-ready'));

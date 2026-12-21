@@ -865,7 +865,9 @@ function toggleMonthLock() {
       lm.push(ym); addLog('sistem', 'Bulan dikunci', namaPeriode(ym), '#e8a020'); persist(); renderBulanan(); renderLaporan(); renderRekon(); T(namaPeriode(ym) + ' dikunci');
     });
   } else {
-    lm.splice(i, 1); addLog('sistem', 'Kunci bulan dibuka', namaPeriode(ym), '#e8a020'); persist(); renderBulanan(); renderLaporan(); renderRekon(); T('Kunci ' + namaPeriode(ym) + ' dibuka');
+    confirmM('Buka kunci ' + namaPeriode(ym) + '?', 'Transaksi bulan ' + namaPeriode(ym) + ' akan bisa diubah lagi. Lanjutkan?', 'Ya, buka kunci', function () {
+      lm.splice(lm.indexOf(ym), 1); addLog('sistem', 'Kunci bulan dibuka', namaPeriode(ym), '#e8a020'); persist(); renderBulanan(); renderLaporan(); renderRekon(); T('Kunci ' + namaPeriode(ym) + ' dibuka');
+    });
   }
 }
 function exportBulananPDF() {
@@ -905,7 +907,8 @@ function renderMember() {
       (st.available ? '<span class="pill" style="background:#6b21a8;color:#fff">🎁 ' + st.available + ' kursi Rp 50.000</span>' : '') + '</div>' +
       '<div style="display:flex;align-items:center;gap:8px;margin:8px 0">' + dots(st) + '<span style="font-size:11px;font-weight:700;color:#6b21a8">' + (st.available ? '5/5' : st.progress + '/5') + ' kursi</span></div>' +
       '<div style="display:flex;gap:6px"><button class="abtn" style="font-size:10px;padding:4px 10px;color:#128c4a" onclick="waMember(\'' + m.id + '\')"><i class="ti ti-brand-whatsapp"></i> Kirim WA</button>' +
-      '<button class="abtn abtn-e" style="font-size:10px;padding:4px 10px" onclick="kartuMember(\'' + m.id + '\')"><i class="ti ti-id-badge"></i> Kartu</button></div></div>';
+      '<button class="abtn abtn-e" style="font-size:10px;padding:4px 10px" onclick="kartuMember(\'' + m.id + '\')"><i class="ti ti-id-badge"></i> Kartu</button>' +
+      '<button class="abtn" style="font-size:10px;padding:4px 10px" onclick="editMember(\'' + m.id + '\')"><i class="ti ti-edit"></i> Edit</button></div></div>';
   }).join('') : '<div class="kosong"><i class="ti ti-id-badge"></i><div style="font-size:11px">' + (q ? 'Tidak ditemukan.' : 'Belum ada member.') + '</div></div>';
 }
 function memberOf(id) { return DATA.members.find(function (m) { return m.id === id; }); }
@@ -923,4 +926,32 @@ function memberHint() {
   if (!m) { el.innerHTML = ''; return; }
   var st = C.memberStats(DATA, m.id), next = st.available ? 'kursi berikutnya' : 'kursi ke-' + (5 - st.progress + 1) + ' dari sekarang';
   el.innerHTML = '<div class="pill" style="background:#f3e8ff;color:#6b21a8;display:block;padding:6px 9px;margin-bottom:7px;font-size:10px">Member ' + escH(m.id) + ' · ' + escH(m.nama) + ' · ' + st.progress + '/5 kursi · ' + next + ' otomatis Rp 50.000</div>';
+}
+
+function editMember(id) {
+  var m = memberOf(id); if (!m) return;
+  $('m-title').textContent = 'Edit member'; $('m-sub').textContent = m.id;
+  $('m-body').innerHTML = '<div class="fg"><div class="fl">Nama</div><input class="fi" id="me-nama" value="' + escH(m.nama) + '"></div>' +
+    '<div class="fg"><div class="fl">No. HP</div><input class="fi" type="tel" id="me-hp" value="' + escH(m.hp) + '"></div>' +
+    '<div style="font-size:10px;color:var(--mt);margin-bottom:6px">Kalau No. HP diganti, pesanan lama member ini ikut pindah ke nomor baru supaya hitungannya tidak hilang.</div>' +
+    '<button class="btn-pr" id="me-save">Simpan</button><button class="btn-dn" id="me-del">Hapus member</button>';
+  $('me-save').onclick = function () {
+    var r = C.updateMember(DATA, id, { nama: $('me-nama').value, hp: $('me-hp').value });
+    if (!r.ok) { T(MEMBER_ERR[r.error] || 'Gagal', 'err'); return; }
+    addLog('sistem', 'Member diubah ' + id, r.member.nama, '#6b21a8'); persist(); closeM(); renderMember(); T('Member ' + id + ' diperbarui');
+  };
+  $('me-del').onclick = function () {
+    confirmM('Hapus member ' + m.id + '?', m.nama + ' tidak lagi jadi member. Pesanannya tetap ada, tapi hitungan kursinya hilang. Lanjutkan?', 'Ya, hapus', function () {
+      C.deleteMember(DATA, id); addLog('sistem', 'Member dihapus ' + id, m.nama, '#e74c3c'); persist(); renderMember(); T('Member ' + id + ' dihapus', 'err');
+    });
+  };
+  $('mov').classList.remove('h');
+}
+
+/* ── TOMBOL KEMBALI (Android) ── */
+function htBack() {
+  if (!$('mov').classList.contains('h')) { closeM(); return; }
+  if (!$('pin-screen').classList.contains('h')) { S.exitApp && S.exitApp(); return; }
+  if (!$('pg-dashboard').classList.contains('active')) { SW('dashboard'); return; }
+  confirmM('Keluar dari aplikasi?', 'Semua data sudah tersimpan di HP.', 'Keluar', function () { S.exitApp && S.exitApp(); });
 }
