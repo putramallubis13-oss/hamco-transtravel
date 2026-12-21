@@ -1,0 +1,66 @@
+name: Buat APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pasang paket
+        run: npm ci
+
+      - name: Tes
+        run: npm test
+
+      - name: Bangun tampilan
+        run: npm run build
+
+      - name: Salin ke proyek Android
+        run: npx cap sync android
+
+      - name: Cek kunci tanda tangan
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Secret KEYSTORE_B64 belum diisi. APK tidak dibuat supaya setiap versi memakai kunci yang sama."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hamco.keystore"
+
+      - name: Bangun APK
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/hamco.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Periksa tanda tangan
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK"
+          cp "$APK" "HamcoTrans-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HamcoTrans-APK-${{ github.run_number }}
+          path: HamcoTrans-*.apk
