@@ -28,6 +28,7 @@ function nextPesananId() {
 }
 function setSS(ok, msg) { var e = $('sync-status'); e.className = 'sync-badge ' + (ok ? 'ok' : 'error'); e.innerHTML = '<i class="ti ' + (ok ? 'ti-device-mobile' : 'ti-alert-triangle') + '" style="font-size:10px"></i>' + escH(msg); }
 function persist() {
+  if (corruptAtStart) { setSS(false, 'Data rusak'); return Promise.resolve(); } // jangan timpa data rusak sebelum dipulihkan
   return S.save(DATA).then(function () { setSS(true, 'Tersimpan'); }, function () { setSS(false, 'Gagal simpan'); T('Gagal menyimpan data! Coba lagi.', 'err'); });
 }
 function addLog(tipe, aksi, det, color) {
@@ -70,7 +71,7 @@ function checkPin() {
     addLog('sistem', 'Login berhasil', '', '#27ae60'); persist();
     startSession(); renderAll();
     if (corruptAtStart) {
-      corruptAtStart = false; SW('kontrol');
+      SW('kontrol'); renderCorrupt();
       T('Data di HP ini rusak dan tidak bisa dibaca. Pulihkan dari file cadangan terakhir.', 'err');
       return;
     }
@@ -634,31 +635,24 @@ function simpanKompGaji(drv) {
 }
 function bayarGaji(drv) {
   var c = DATA.gaji_comp[drv], pr = periode(), sisa = C.gajiSisa(DATA, drv, pr), paid = C.pokokPaid(DATA, drv, pr);
-  if (sisa <= 0) { T('Tidak ada sisa gaji untuk dibayar', 'err'); return; }
+  if (!C.canBayarGaji(DATA, drv, pr)) { T('Gaji ' + namaPeriode(pr) + ' sudah lunas', 'err'); return; }
   $('m-title').textContent = 'Bayar Gaji ' + namaPeriode(pr); $('m-sub').textContent = drv + ' · Sisa: ' + fmtRp(sisa);
   $('m-body').innerHTML = '<div style="background:var(--bg);border-radius:8px;padding:9px 12px;margin-bottom:9px;font-size:11px">' +
     (paid ? '<div class="row-sb"><span class="rl">Gaji pokok</span><span>sudah dibayar</span></div>' : '<div class="row-sb"><span class="rl">Gaji pokok</span><span>' + fmtRp(c.pokok) + '</span></div><div class="row-sb"><span class="rl">Potongan + BPJS + angsuran</span><span>−' + fmtRp(c.potongan + c.bpjs + c.angsuran) + '</span></div>') +
     '<div class="row-sb"><span class="rl">Fee</span><span>' + fmtRp(C.unpaidFee(DATA, drv)) + '</span></div><div class="row-sb"><span class="rl">Kasbon</span><span>−' + fmtRp(C.kasbonSinceLastGaji(DATA, drv)) + '</span></div>' +
     '<div class="divider"></div><div class="row-sb"><b>Dibayar sekarang</b><b style="color:var(--dn)">' + fmtRp(sisa) + '</b></div></div>' +
     '<div class="fg"><div class="fl">Tanggal Bayar</div><input class="fi" type="date" id="gp-tgl" value="' + getToday() + '"></div><div class="fg"><div class="fl">Keterangan</div><input class="fi" type="text" id="gp-ket" placeholder="Gaji ' + drv + '"></div>' +
-    '<button class="btn-pr" style="background:var(--sc)" onclick="prosesBayarGaji(\'' + drv + '\')">Bayar ' + fmtRp(sisa) + '</button>';
+    (sisa > 0 ? '' : '<div style="font-size:10px;color:var(--mt);margin-bottom:6px">Seluruh gaji bulan ini sudah diambil sebagai kasbon. Tutup gaji bulan ini supaya kasbon tidak dipotong lagi bulan depan.</div>') +
+    '<button class="btn-pr" style="background:var(--sc)" onclick="prosesBayarGaji(\'' + drv + '\')">' + (sisa > 0 ? 'Bayar ' + fmtRp(sisa) : 'Tutup gaji ' + namaPeriode(pr) + ' (Rp 0)') + '</button>';
   $('mov').classList.remove('h');
 }
 function prosesBayarGaji(drv) {
-  var tgl = $('gp-tgl').value, ket = $('gp-ket').value.trim() || 'Pembayaran gaji';
+  var tgl = $('gp-tgl').value, ket = $('gp-ket').value.trim() || 'Pembayaran gaji', pr = periode();
   if (!tgl) { T('Pilih tanggal', 'err'); return; }
-  var c = DATA.gaji_comp[drv], pr = periode(), jml = C.gajiSisa(DATA, drv, pr), now = new Date().toISOString(), paid = C.pokokPaid(DATA, drv, pr);
-  if (jml <= 0) { closeM(); return; }
-  var prev = DATA.gaji_rw.filter(function (g) { return g.driver === drv; }).sort(function (a, b) { return (b.created_at || '') > (a.created_at || '') ? 1 : -1; })[0];
-  DATA.gaji_rw.unshift({ id: nextId('GJ', DATA.gaji_rw), driver: drv, jumlah: jml, tgl: tgl, periode: pr, keterangan: ket + (paid ? ' (fee tambahan)' : ''), created_at: now });
-  DATA.biaya.unshift({ id: nextId('BY', DATA.biaya), kategori: 'Gaji Driver', tgl: tgl, nama: 'Gaji ' + drv, jumlah: jml, driver: drv, auto: true });
-  if (!paid && c.bpjs > 0) DATA.biaya.unshift({ id: nextId('BY', DATA.biaya), kategori: 'BPJS', tgl: tgl, nama: 'BPJS ' + drv, jumlah: c.bpjs, driver: drv, auto: true });
-  if (!paid && c.angsuran > 0) DATA.biaya.unshift({ id: nextId('BY', DATA.biaya), kategori: 'Angsuran', tgl: tgl, nama: 'Angsuran Bank ' + drv, jumlah: c.angsuran, driver: drv, auto: true });
-  DATA.fee_log.forEach(function (f) { if (f.driver === drv && !f.paid) f.paid = true; });
-  c.dibayar = 0;
-  DATA.laporan_periode.unshift({ id: 'LP-' + Date.now(), driver: drv, dari: prev ? prev.tgl : tgl.slice(0, 7) + '-01', sampai: tgl, jumlah_gaji: jml, created_at: now });
-  addLog('gaji', 'Gaji dibayar - ' + drv, fmtRp(jml), '#27ae60'); persist();
-  closeM(); renderGaji(); renderLaporan(); renderDash(); T('Gaji ' + drv + ' dibayar: ' + fmtRp(jml));
+  if (!C.canBayarGaji(DATA, drv, pr)) { closeM(); return; }
+  var r = C.payGaji(DATA, drv, { tgl: tgl, periode: pr, ket: ket, now: new Date().toISOString() });
+  addLog('gaji', 'Gaji dibayar - ' + drv + ' (' + namaPeriode(pr) + ')', fmtRp(r.jumlah), '#27ae60'); persist();
+  closeM(); renderGaji(); renderLaporan(); renderDash(); T('Gaji ' + drv + ' ' + namaPeriode(pr) + ': ' + fmtRp(r.jumlah));
 }
 function hitKasbonAdmin() {
   var drv = $('kb-drv').value, saldo = C.gajiSisa(DATA, drv, periode()), jml = intVal('kb-jml');
@@ -722,6 +716,15 @@ function renderKontrol() {
   $('locked-list').innerHTML = DATA.locks.length ? DATA.locks.slice(0, 10).map(function (l) { return '<div class="card"><div style="font-size:11px;font-weight:600">Dikunci: ' + escH(l.period) + ' · ' + escH(l.tgl) + '</div></div>'; }).join('') : '<div class="kosong"><i class="ti ti-lock-open"></i><div style="font-size:11px">Belum ada laporan terkunci.</div></div>';
   renderBackupInfo();
 }
+function renderCorrupt() {
+  var el = $('corrupt-box'); if (!el) return;
+  el.innerHTML = corruptAtStart ? '<div class="servis-alert"><div style="font-size:11px;font-weight:700;margin-bottom:4px">Data di HP ini rusak</div><div style="font-size:10px;line-height:1.5;margin-bottom:7px">Pulihkan dari file cadangan terakhir di bawah. Selama belum dipulihkan, tidak ada yang disimpan.</div><button onclick="startEmpty()" style="background:rgba(255,255,255,.2);border:none;border-radius:7px;color:#fff;padding:6px 12px;font-size:10px;font-weight:600">Mulai dengan data kosong</button></div>' : '';
+}
+function startEmpty() {
+  confirmM('Mulai dengan data kosong?', 'Data lama yang rusak tetap disimpan terpisah di HP, tapi aplikasi mulai dari nol. Lanjutkan?', 'Ya, mulai baru', function () {
+    corruptAtStart = false; renderCorrupt(); addLog('sistem', 'Mulai dengan data kosong', '', '#e74c3c'); persist(); renderAll();
+  });
+}
 function when(iso) { if (!iso) return 'belum pernah'; var d = new Date(iso); return d.toLocaleDateString('id-ID') + ' ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
 function renderBackupInfo() {
   $('bk-last').textContent = when(DATA.meta.lastAutoBackup); $('bk-share').textContent = when(DATA.meta.lastShareBackup);
@@ -740,8 +743,12 @@ function restoreFile(input) {
   file.text().then(function (text) {
     var r = S.parseBackup(text);
     if (!r.ok) { T(r.error === 'BACKUP_NEWER' ? 'Cadangan dari versi aplikasi yang lebih baru.' : 'File ini bukan cadangan Hamco Trans yang valid. Data tidak diubah.', 'err'); return; }
-    confirmM('Pulihkan data?', 'Data di HP ini akan diganti dengan isi cadangan (' + r.data.pesanan.length + ' pesanan, ' + r.data.setoran.length + ' setoran). Lanjutkan?', 'Ya, pulihkan', function () {
-      DATA = r.data; addLog('sistem', 'Data dipulihkan dari cadangan', file.name, '#e8a020'); persist(); applyLockUi(); renderAll(); T('Data berhasil dipulihkan');
+    confirmM('Pulihkan data?', 'Data di HP ini akan diganti dengan isi cadangan (' + r.data.pesanan.length + ' pesanan, ' + r.data.setoran.length + ' setoran). Data sekarang dicadangkan dulu. Lanjutkan?', 'Ya, pulihkan', function () {
+      var before = corruptAtStart ? Promise.resolve() : S.backupNow(DATA);
+      before.then(function () {
+        DATA = r.data; corruptAtStart = false; renderCorrupt();
+        addLog('sistem', 'Data dipulihkan dari cadangan', file.name, '#e8a020'); persist(); applyLockUi(); renderAll(); T('Data berhasil dipulihkan');
+      }, function (e) { T('Gagal mencadangkan data sekarang, pemulihan dibatalkan. ' + (e && e.message || ''), 'err'); });
     });
   });
 }

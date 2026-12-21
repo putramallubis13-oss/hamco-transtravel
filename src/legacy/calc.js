@@ -218,3 +218,31 @@ export function labaRugi(data, { dari, sampai, driver = 'all' }) {
   const pendapatan = travel + rental;
   return { pendapatan, travel, rental, biayaPerjalanan, pengeluaranByKat, totalPengeluaran, laba: pendapatan - totalPengeluaran };
 }
+
+// ── Pembayaran gaji ──
+export function nextId(prefix, arr) {
+  let n = 0;
+  for (const x of arr) { const m = String(x.id || '').match(new RegExp(`^${prefix}-(\\d+)$`)); if (m) n = Math.max(n, +m[1]); }
+  return `${prefix}-${String(n + 1).padStart(3, '0')}`;
+}
+
+// Bisa dibayar bila ada sisa, atau gaji pokok periode ini belum ditutup (walau sisa 0 karena kasbon).
+export function canBayarGaji(data, driver, periode) {
+  return gajiSisa(data, driver, periode) > 0 || !pokokPaid(data, driver, periode);
+}
+
+// Mencatat pembayaran gaji ke `data` (diubah langsung). Mengembalikan { jumlah }.
+export function payGaji(data, driver, { tgl, periode, ket, now }) {
+  const c = data.gaji_comp[driver];
+  const paid = pokokPaid(data, driver, periode);
+  const jumlah = gajiSisa(data, driver, periode);
+  const prev = data.gaji_rw.filter((g) => g.driver === driver).sort((a, b) => ((b.created_at || '') > (a.created_at || '') ? 1 : -1))[0];
+  data.gaji_rw.unshift({ id: nextId('GJ', data.gaji_rw), driver, jumlah, tgl, periode, keterangan: ket + (paid ? ' (fee tambahan)' : ''), created_at: now });
+  if (jumlah > 0) data.biaya.unshift({ id: nextId('BY', data.biaya), kategori: 'Gaji Driver', tgl, nama: `Gaji ${driver}`, jumlah, driver, auto: true });
+  if (!paid && num(c.bpjs) > 0) data.biaya.unshift({ id: nextId('BY', data.biaya), kategori: 'BPJS', tgl, nama: `BPJS ${driver}`, jumlah: num(c.bpjs), driver, auto: true });
+  if (!paid && num(c.angsuran) > 0) data.biaya.unshift({ id: nextId('BY', data.biaya), kategori: 'Angsuran', tgl, nama: `Angsuran Bank ${driver}`, jumlah: num(c.angsuran), driver, auto: true });
+  for (const f of data.fee_log) if (f.driver === driver && !f.paid) f.paid = true;
+  c.dibayar = 0;
+  data.laporan_periode.unshift({ id: `LP-${Date.parse(now) || Date.now()}-${driver}`, driver, dari: prev ? prev.tgl : `${tgl.slice(0, 7)}-01`, sampai: tgl, jumlah_gaji: jumlah, created_at: now });
+  return { jumlah };
+}

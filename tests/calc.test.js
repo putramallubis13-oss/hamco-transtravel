@@ -193,3 +193,31 @@ test('gaji pokok is owed once per periode: paying for 2026-12 removes it from th
   d.fee_log.push({ id: 'FE-9', driver: 'Saka', jumlah: 5000, paid: false });
   expect(C.gajiSisa(d, 'Saka', '2026-12')).toBe(5000);
 });
+
+test('payGaji closes the periode even when sisa is 0 (kasbon = full saldo), so kasbon is not taken again next month', () => {
+  const d = C.emptyData();
+  d.kasbon.push({ id: 'KB-001', driver: 'Rahmad', jumlah: 3000000, tgl: '2026-12-10', created_at: '2026-12-10T08:00:00.000Z' });
+  expect(C.gajiSisa(d, 'Rahmad', '2026-12')).toBe(0);
+  expect(C.canBayarGaji(d, 'Rahmad', '2026-12')).toBe(true);
+  const r = C.payGaji(d, 'Rahmad', { tgl: '2026-12-31', periode: '2026-12', ket: 'Gaji', now: '2026-12-31T10:00:00.000Z' });
+  expect(r.jumlah).toBe(0);
+  expect(C.pokokPaid(d, 'Rahmad', '2026-12')).toBe(true);
+  expect(C.canBayarGaji(d, 'Rahmad', '2026-12')).toBe(false);
+  expect(C.gajiSisa(d, 'Rahmad', '2027-01')).toBe(3000000);
+});
+
+test('payGaji books salary, BPJS and angsuran, marks fees paid, writes the periode report', () => {
+  const d = C.emptyData();
+  d.gaji_comp.Saka = { pokok: 2500000, potongan: 0, bpjs: 100000, angsuran: 200000, dibayar: 0 };
+  d.fee_log.push({ id: 'FE-001', driver: 'Saka', jumlah: 15000, paid: false });
+  const r = C.payGaji(d, 'Saka', { tgl: '2026-12-31', periode: '2026-12', ket: 'Gaji Des', now: '2026-12-31T10:00:00.000Z' });
+  expect(r.jumlah).toBe(2215000);
+  expect(d.gaji_rw[0]).toMatchObject({ driver: 'Saka', jumlah: 2215000, periode: '2026-12', tgl: '2026-12-31' });
+  expect(d.biaya.map((b) => [b.kategori, b.jumlah]).sort()).toEqual([['Angsuran', 200000], ['BPJS', 100000], ['Gaji Driver', 2215000]]);
+  expect(d.fee_log[0].paid).toBe(true);
+  expect(d.laporan_periode).toHaveLength(1);
+  // a later fee in the same periode: pay again, no second BPJS/angsuran
+  d.fee_log.push({ id: 'FE-002', driver: 'Saka', jumlah: 5000, paid: false });
+  expect(C.payGaji(d, 'Saka', { tgl: '2026-12-31', periode: '2026-12', ket: 'Fee', now: '2026-12-31T11:00:00.000Z' }).jumlah).toBe(5000);
+  expect(d.biaya.filter((b) => b.kategori === 'BPJS')).toHaveLength(1);
+});
