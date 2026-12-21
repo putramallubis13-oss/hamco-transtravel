@@ -211,7 +211,7 @@ function simpan(force) {
   }
   var diskon = hp ? C.memberDiscountSeats(DATA, hp, selS) : []; // otomatis, tidak bisa ditumpuk
   var id = nextPesananId();
-  var p = { id: id, tipe: 'travel', nama: nama, hp: hp, rute: t.rute, armada: curArm, driver: drv, tgl: t.tgl, jadwal: t.jadwal, seats: selS.slice(), pnp: selS.length, diskonSeats: diskon, catatan: $('f-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
+  var p = { id: id, tipe: 'travel', nama: nama, hp: hp, rute: t.rute, armada: curArm, driver: drv, tgl: t.tgl, jadwal: t.jadwal, seats: selS.slice(), pnp: selS.length, diskonSeats: diskon, created_at: new Date().toISOString(), catatan: $('f-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
   DATA.pesanan.unshift(p); addLog('pesanan', 'Pesanan baru ' + id, nama + ' · kursi ' + p.seats.join(', '), '#2980b9'); persist();
   selS = []; ['f-nama', 'f-hp', 'f-cat'].forEach(function (x) { $(x).value = ''; }); memberHint();
   onTripChange(); renderDash();
@@ -256,7 +256,7 @@ function simpanR() {
   var hpRaw = $('r-hp').value.trim(), hp = hpRaw ? C.normalizePhone(hpRaw) : '';
   if (hpRaw && !hp) { T('Nomor HP tidak valid. Contoh: 081234567890', 'err'); return; }
   var id = nextPesananId();
-  var p = { id: id, tipe: 'rental', nama: nama, hp: hp, rute: tujuan, armada: $('r-arm').value, driver: $('r-drv').value, tgl: mul, mulai: mul, selesai: sel, hari: C.rentalDays(mul, sel), catatan: $('r-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
+  var p = { id: id, tipe: 'rental', nama: nama, hp: hp, rute: tujuan, armada: $('r-arm').value, driver: $('r-drv').value, tgl: mul, mulai: mul, selesai: sel, hari: C.rentalDays(mul, sel), created_at: new Date().toISOString(), catatan: $('r-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
   DATA.pesanan.unshift(p); addLog('pesanan', 'Rental baru ' + id, nama + ' · ' + p.hari + ' hari', '#27ae60'); persist();
   ['r-nama', 'r-hp', 'r-rute', 'r-cat'].forEach(function (x) { $(x).value = ''; });
   cekKonflikR(); renderDash(); showSaved(p);
@@ -359,9 +359,14 @@ function renderP() {
 }
 function tripOf(p) { return { tgl: p.tgl, rute: p.rute, jadwal: p.jadwal, armada: p.armada }; }
 function tripFromKey(k) { var x = k.split('|'); return { tgl: x[0], rute: x[1], jadwal: x[2], armada: x[3] }; }
-function tripStatusBtn(k, st) {
+function tripStatusBtn(k, st, sudah) {
   var t = tripFromKey(k);
   if (st === 'Selesai' && lockedOn(t.tgl)) { lockMsg(t.tgl); return; }
+  if (st === 'Selesai' && !sudah) {
+    var n = DATA.pesanan.filter(function (p) { return grupKey(p) === k && (p.status === 'Menunggu' || p.status === 'Jalan'); }).length;
+    confirmM('Selesaikan trip?', (t.tgl > getToday() ? 'PERHATIAN: trip ini tanggal ' + t.tgl + ' (belum hari ini). ' : '') + n + ' pesanan di trip ' + t.tgl + ' ' + t.jadwal + ' akan ditandai Selesai dan tidak bisa dibatalkan lagi. Lanjutkan?', 'Ya, selesai', function () { tripStatusBtn(k, st, true); if ($('pg-setoran').classList.contains('active')) renderSetorForm(); });
+    return;
+  }
   var ids = C.setTripStatus(DATA, t, st, new Date().toLocaleString('id-ID'));
   if (!ids.length) return;
   addLog('pesanan', 'Trip ' + t.tgl + ' ' + t.jadwal + ' → ' + st, ids.length + ' pesanan · ' + carName(t.armada), '#27ae60'); persist();
@@ -387,6 +392,7 @@ function shareManifest(k) {
 }
 function setStatus(id, ns) {
   var p = DATA.pesanan.find(function (x) { return x.id === id; }); if (!p) return;
+  if (ns === 'Selesai' && lockedOn(p.tgl || p.mulai)) { lockMsg(p.tgl || p.mulai); return; }
   p.status = ns; p.histori.push({ waktu: new Date().toLocaleString('id-ID'), aksi: 'Status ' + ns });
   addLog('pesanan', 'Status ' + id + ' → ' + ns, p.nama, '#27ae60'); persist(); renderP(); renderDash(); T('Status → ' + ns);
 }
@@ -403,6 +409,7 @@ function saveEdit(id) {
   var n = $('e-nama').value.trim(), hpRaw = $('e-hp').value.trim(), hp = hpRaw ? C.normalizePhone(hpRaw) : '';
   if (!n) { T('Nama wajib diisi', 'err'); return; }
   if (hpRaw && !hp) { T('Nomor HP tidak valid', 'err'); return; }
+  if ((p.diskonSeats || []).length && hp !== p.hp) { T('Pesanan ini memakai potongan member, No. HP tidak bisa diubah. Batalkan lalu buat pesanan baru.', 'err'); return; }
   p.nama = n; p.hp = hp; p.catatan = $('e-cat').value.trim();
   addLog('pesanan', 'Edit pesanan ' + id, p.nama, '#e8a020'); persist(); closeM(); renderP(); T('Pesanan diperbarui!');
 }

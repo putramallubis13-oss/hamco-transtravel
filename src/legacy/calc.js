@@ -404,31 +404,41 @@ export function registerMember(data, { nama, hp, now = new Date().toISOString() 
   return { ok: true, member };
 }
 
-// paid: kursi bayar normal dari trip yang sudah Selesai; used: kursi Rp 50.000 yang sudah diberikan (pesanan tidak batal).
-// Kursi berikutnya jadi Rp 50.000 bila paid >= 5 × (used + 1). Tidak bisa ditumpuk.
-function memberCounts(data, hp) {
-  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === hp && p.status !== 'Batal');
+// Hitungan member berurutan menurut urutan pesanan dibuat. Setelah kursi Rp 50.000 terakhir,
+// hitungan mulai lagi hanya dari kursi sesudahnya (sisa lama hangus) — jadi tidak bisa ditumpuk.
+// Kursi dihitung bila tripnya Selesai.
+function memberLedger(data, hp) {
+  const key = (p) => p.created_at || `${p.tgl} ${p.jadwal}`; // urutan dibuat; data lama: tanggal trip
+  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === hp && p.status !== 'Batal')
+    .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)); // lama → baru
   const used = mine.reduce((a, p) => a + (p.diskonSeats || []).length, 0);
-  const paid = mine.filter((p) => p.status === 'Selesai').reduce((a, p) => a + p.seats.filter((s) => !(p.diskonSeats || []).includes(s)).length, 0);
-  return { paid, used };
+  const paid = mine.filter((p) => p.status === 'Selesai').reduce((a, p) => a + p.seats.filter((x) => !(p.diskonSeats || []).includes(x)).length, 0);
+  let last = -1;
+  mine.forEach((p, i) => { if ((p.diskonSeats || []).length) last = i; });
+  let progress = 0;
+  mine.forEach((p, i) => {
+    if (i < last || p.status !== 'Selesai') return;
+    const cut = i === last ? Math.max(...p.diskonSeats) : 0;
+    progress += p.seats.filter((x) => x > cut && !(p.diskonSeats || []).includes(x)).length;
+  });
+  return { paid, used, progress };
 }
 
 export function memberStats(data, memberId) {
   const m = (data.members || []).find((x) => x.id === memberId);
   if (!m) return { paid: 0, used: 0, progress: 0, available: 0 };
-  const { paid, used } = memberCounts(data, m.hp);
-  const available = paid >= MEMBER_TARGET * (used + 1) ? 1 : 0;
-  return { paid, used, progress: Math.min(MEMBER_TARGET, Math.max(0, paid - MEMBER_TARGET * used)), available };
+  const { paid, used, progress } = memberLedger(data, m.hp);
+  return { paid, used, progress: Math.min(MEMBER_TARGET, progress), available: progress >= MEMBER_TARGET ? 1 : 0 };
 }
 
-// Kursi mana dari pesanan baru yang otomatis Rp 50.000 (urut nomor kursi).
+// Kursi mana dari pesanan baru yang otomatis Rp 50.000 (urut nomor kursi). Paling banyak 1 per putaran.
 export function memberDiscountSeats(data, hp, seats) {
   const m = memberByHp(data, hp);
   if (!m) return [];
-  let { paid, used } = memberCounts(data, m.hp);
+  let c = Math.min(MEMBER_TARGET, memberLedger(data, m.hp).progress);
   const out = [];
-  for (const s of [...seats].sort((a, b) => a - b)) {
-    if (paid >= MEMBER_TARGET * (used + 1)) { out.push(s); used++; } else paid++;
+  for (const x of [...seats].sort((a, b) => a - b)) {
+    if (c >= MEMBER_TARGET) { out.push(x); c = 0; } else c++;
   }
   return out;
 }

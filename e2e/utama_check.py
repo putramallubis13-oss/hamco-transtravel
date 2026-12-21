@@ -78,6 +78,8 @@ try:
     pg.fill('#st-kotor', '300000'); pg.click('#btn-setor')
     check('Selesai' in toast() and pg.evaluate('DATA.setoran.length') == 0, 'setoran cannot be saved before an order is Selesai')
     pg.click('#st-pick button:has-text("Tandai Selesai")'); pg.wait_for_selector('#mov:not(.h)')
+    check('Selesaikan trip' in pg.inner_text('#m-title') and pg.evaluate('DATA.pesanan[DATA.pesanan.length-1].status') != 'Selesai', 'Selesai for a whole trip asks first')
+    pg.click('#m-ok'); pg.wait_for_timeout(200); pg.wait_for_selector('#mov:not(.h)')
     mm = pg.inner_text('#m-body')
     check('HTM-001' in mm and '2 dari 5' in mm and pg.locator('#m-body button:has-text("Kirim WA")').count() == 1, 'after trip Selesai, member reminder offered (2 dari 5)')
     pg.click('#m-body button:has-text("Tutup")'); pg.wait_for_timeout(150)
@@ -176,6 +178,9 @@ try:
     pg.click('#m-body button:has-text("Tutup")'); tab('member')
     check('1 kursi Rp 50.000' not in pg.inner_text('#mb-list') and '0/5' in pg.inner_text('#mb-list'), 'discount used; unfinished seats not counted yet (0/5)')
     pg.screenshot(path=f'{OUT}/9-member.png')
+    did = pg.evaluate("DATA.pesanan.find(p=>p.nama==='Dodi'&&p.tgl!=='2026-11-02').id")
+    pg.evaluate(f"openEdit('{did}')"); pg.fill('#e-hp', '081399999999'); pg.click('#m-body button:has-text("Simpan")')
+    check('potongan member' in toast() and pg.evaluate(f"DATA.pesanan.find(p=>p.id==='{did}').hp") == '081300000000', 'HP of an order with a member discount cannot be changed')
     # data rusak: jangan ditimpa saat login
     pg.evaluate("localStorage.setItem('hamco-data-v2','{rusak')"); pg.reload(); login('4321' if False else '1234'); pg.wait_for_timeout(300)
     check(pg.evaluate("localStorage.getItem('hamco-data-v2')") == '{rusak', 'corrupt data is not overwritten at login')

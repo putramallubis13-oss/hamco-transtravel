@@ -62,7 +62,7 @@ export function tripReportText(rep, driver, ym) {
 // Pesan pengingat WA untuk member.
 export function memberMessage(m, st) {
   const head = `Halo ${m.nama} (${m.id}), terima kasih sudah naik Hamco Trans.`;
-  if (st.available > 0) return `${head} Selamat! ${st.available} kursi perjalanan berikutnya cukup bayar Rp 50.000. Sebutkan kode member Anda saat memesan.`;
+  if (st.available > 0) return `${head} Selamat! ${st.available} kursi perjalanan berikutnya cukup bayar Rp 50.000. Pesan dengan No. HP ini supaya potongannya otomatis.`;
   const sisa = 5 - st.progress;
   return `${head} Anda sudah ${st.progress} dari 5 kursi. ${sisa} kursi lagi, perjalanan berikutnya 1 kursi cukup bayar Rp 50.000.`;
 }

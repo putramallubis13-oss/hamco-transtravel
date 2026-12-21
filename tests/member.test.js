@@ -73,7 +73,7 @@ test('memberMessage: progress or reward', () => {
   expect(memberMessage(m, { paid: 4, progress: 4, available: 0 })).toBe(
     'Halo Ani (HTM-001), terima kasih sudah naik Hamco Trans. Anda sudah 4 dari 5 kursi. 1 kursi lagi, perjalanan berikutnya 1 kursi cukup bayar Rp 50.000.');
   expect(memberMessage(m, { paid: 5, progress: 0, available: 1 })).toBe(
-    'Halo Ani (HTM-001), terima kasih sudah naik Hamco Trans. Selamat! 1 kursi perjalanan berikutnya cukup bayar Rp 50.000. Sebutkan kode member Anda saat memesan.');
+    'Halo Ani (HTM-001), terima kasih sudah naik Hamco Trans. Selamat! 1 kursi perjalanan berikutnya cukup bayar Rp 50.000. Pesan dengan No. HP ini supaya potongannya otomatis.');
   expect(memberCardText(m, { paid: 7, progress: 2, available: 1 })).toBe([
     '*KARTU MEMBER HAMCO TRANS*', 'Nama : Ani', 'Kode : HTM-001', 'No HP: 081234567890', '',
     'Kursi terkumpul: 2 dari 5', 'Potongan tersedia: 1 kursi Rp 50.000', '', 'Setiap 5 kursi, 1 kursi berikutnya cukup Rp 50.000.',
@@ -96,4 +96,13 @@ test('backups with members validate; members default to []', () => {
   expect(C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: old })).data.members).toEqual([]);
   const bad = { ...C.emptyData(), members: [{ id: 'HTM-001', nama: 'A', hp: '1' }, { id: 'HTM-002', nama: 'B', hp: '1' }] };
   expect(C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: bad })).ok).toBe(false);
+});
+
+test('a backlog of finished seats never gives more than one Rp 50.000 seat (no stacking)', () => {
+  const d = C.emptyData();
+  C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3, 4, 5, 6, 7, 8, 9] }), T({ id: 'b', tgl: '2026-12-02', armada: 'hyundai', seats: [1, 2, 3, 4, 5, 6, 7] }),
+    T({ id: 'c', tgl: '2026-12-03', seats: [1, 2, 3, 4] }));
+  expect(C.memberStats(d, 'HTM-001')).toMatchObject({ paid: 20, available: 1 });
+  expect(C.memberDiscountSeats(d, '081234567890', [1, 2, 3, 4])).toEqual([1]);
 });
