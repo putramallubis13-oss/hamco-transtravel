@@ -4,7 +4,7 @@ import './legacy/icons.css';
 import { Capacitor } from '@capacitor/core';
 import * as calc from './legacy/calc.js';
 import { ticketText, manifestText } from './legacy/texts.js';
-import { buildLrPdf } from './legacy/pdf.js';
+import { buildLrPdf, buildMonthPdf } from './legacy/pdf.js';
 import { normalizePhone, formatDateId } from './domain/text.js';
 import { shouldAutoBackup, isShareReminderDue } from './domain/backup.js';
 import { loadStateWithStatus, saveState } from './platform/persist.js';
@@ -38,6 +38,7 @@ window.HTStore = {
   shareReminderDue: (meta) => isShareReminderDue(meta),
   shareFile,
   sharePdf: (name, lr, meta) => sharePdf(name, buildLrPdf(lr, meta)),
+  shareMonthPdf: (name, rep, meta) => sharePdf(name, buildMonthPdf(rep, meta), 'Laporan Bulanan Hamco Trans'),
   openWhatsApp,
   shareText,
 };

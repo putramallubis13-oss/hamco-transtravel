@@ -19,7 +19,7 @@ test('emptyData shape', () => {
     Rahmad: { pokok: 3000000, potongan: 0, bpjs: 0, angsuran: 0, dibayar: 0 },
     Saka: { pokok: 3000000, potongan: 0, bpjs: 0, angsuran: 0, dibayar: 0 },
   });
-  expect(d.settings).toEqual({ pin: '1234', lapLocked: false });
+  expect(d.settings).toEqual({ pin: '1234', lockedMonths: [] });
   expect(C.validateData(d)).toBe(true);
 });
 
@@ -235,4 +235,61 @@ test('findDuplicate: same name (any case/spaces) or same HP in the same trip', (
 test('pendingOrders: not yet Selesai (Menunggu/Jalan) for that driver, date and type', () => {
   const d = D({ pesanan: [T({ status: 'Selesai' }), T({ id: 'b', seats: [2], status: 'Jalan' }), T({ id: 'c', seats: [3] }), T({ id: 'x', seats: [5], status: 'Batal' })] });
   expect(C.pendingOrders(d, 'Rahmad', '2026-12-24', 'travel').map((p) => p.id)).toEqual(['b', 'c']);
+});
+
+function monthData() {
+  return D({
+    pesanan: [
+      T({ id: 'a', tgl: '2026-12-05', seats: [1, 2], pnp: 2, status: 'Selesai' }),
+      T({ id: 'b', tgl: '2026-12-05', seats: [3], pnp: 1, status: 'Selesai' }), // same trip as a
+      T({ id: 'c', tgl: '2026-12-06', jadwal: '17.00 - Sore', driver: 'Saka', armada: 'hyundai', seats: [1], pnp: 1, status: 'Selesai' }),
+      T({ id: 'd', tgl: '2026-12-07', seats: [1], status: 'Batal' }),
+      R({ id: 'r', tgl: '2026-12-10', mulai: '2026-12-10', selesai: '2026-12-12', hari: 2, status: 'Selesai' }),
+      T({ id: 'n', tgl: '2026-11-30', seats: [1], status: 'Selesai' }),
+    ],
+    setoran: [
+      { id: 'ST-001', driver: 'Rahmad', tgl: '2026-12-05', tipe_setoran: 'travel', pesanan_ids: ['a', 'b'], jumlah_kotor: 330000, total_biaya: 30000, biaya_detail: [{ nama: 'BBM', jumlah: 30000 }], jumlah: 300000 },
+      { id: 'ST-002', driver: 'Saka', tgl: '2026-12-12', tipe_setoran: 'rental', pesanan_ids: ['r'], jumlah_kotor: 1000000, total_biaya: 0, biaya_detail: [], jumlah: 1000000 },
+      { id: 'ST-000', driver: 'Saka', tgl: '2026-11-30', tipe_setoran: 'travel', pesanan_ids: ['n'], jumlah_kotor: 100000, total_biaya: 0, biaya_detail: [], jumlah: 100000 },
+    ],
+    biaya: [
+      { id: 'BY-001', kategori: 'Gaji Driver', tgl: '2026-12-05', nama: 'Kasbon Rahmad', jumlah: 50000, driver: 'Rahmad', auto: true },
+      { id: 'BY-002', kategori: 'Pajak Kendaraan', tgl: '2026-12-20', nama: 'Pajak', jumlah: 200000, driver: null },
+    ],
+    fee_log: [
+      { id: 'FE-001', driver: 'Rahmad', tgl: '2026-12-05', jumlah: 15000, paid: false },
+      { id: 'FE-002', driver: 'Saka', tgl: '2026-12-12', jumlah: 200000, paid: false },
+    ],
+    kasbon: [{ id: 'KB-001', driver: 'Rahmad', jumlah: 50000, tgl: '2026-12-05', created_at: '2026-12-05T09:00:00.000Z' }],
+    gaji_rw: [{ id: 'GJ-001', driver: 'Saka', jumlah: 0, tgl: '2026-12-31', periode: '2026-12', created_at: '2026-12-31T09:00:00.000Z' }],
+  });
+}
+
+test('monthReport totals, comparison with previous month, per driver, daily rows', () => {
+  const r = C.monthReport(monthData(), '2026-12');
+  expect(r.prevYm).toBe('2026-11');
+  expect(r.lr).toMatchObject({ pendapatan: 1330000, totalPengeluaran: 280000, laba: 1050000 });
+  expect(r.prevLr.pendapatan).toBe(100000);
+  expect(r).toMatchObject({ trips: 2, pnp: 4, hariRental: 2, batal: 1 });
+  expect(r.perDriver.Rahmad).toEqual({ setoran: 330000, bersih: 300000, pnp: 3, hari: 0, fee: 15000, kasbon: 50000, gaji: 0 });
+  expect(r.perDriver.Saka).toEqual({ setoran: 1000000, bersih: 1000000, pnp: 1, hari: 2, fee: 200000, kasbon: 0, gaji: 0 });
+  expect(r.daily).toEqual([
+    { tgl: '2026-12-05', setoran: 330000, pengeluaran: 80000, saldo: 250000 },
+    { tgl: '2026-12-12', setoran: 1000000, pengeluaran: 0, saldo: 1250000 },
+    { tgl: '2026-12-20', setoran: 0, pengeluaran: 200000, saldo: 1050000 },
+  ]);
+});
+
+test('prevMonth handles January', () => expect(C.prevMonth('2027-01')).toBe('2026-12'));
+
+test('month locks', () => {
+  const d = C.emptyData();
+  expect(C.isMonthLocked(d, '2026-12-05')).toBe(false);
+  d.settings.lockedMonths = ['2026-12'];
+  expect(C.isMonthLocked(d, '2026-12-05')).toBe(true);
+  expect(C.isMonthLocked(d, '2027-01-01')).toBe(false);
+  // older data without lockedMonths still loads
+  const old = { ...C.emptyData(), settings: { pin: '1234', lapLocked: true } };
+  const r = C.parseBackup(JSON.stringify({ app: 'hamco-trans', version: 2, data: old }));
+  expect(r.data.settings.lockedMonths).toEqual([]);
 });

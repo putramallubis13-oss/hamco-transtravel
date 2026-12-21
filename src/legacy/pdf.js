@@ -35,3 +35,28 @@ export function buildLrPdf(lr, { judul, dari, sampai, dicetak }) {
     .text('Dokumen ini dibuat otomatis oleh aplikasi Hamco Trans.', 40, y + 50);
   return doc.output('datauristring').split(',')[1];
 }
+
+// Laporan bulanan lengkap sebagai PDF (base64).
+export function buildMonthPdf(rep, { namaBulan, dicetak }) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const navy = [26, 58, 92];
+  doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(...navy).text(`HAMCO TRANS — Laporan Bulanan ${namaBulan}`, 40, 50);
+  doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(90).text(`Dicetak ${dicetak}`, 40, 66);
+  const diff = (a, b) => { const d = a - b; return (d >= 0 ? '+' : '−') + rp(Math.abs(d)).slice(3); };
+  const t = (head, body, startY) => {
+    autoTable(doc, { startY, head: [head], body, theme: 'grid', headStyles: { fillColor: navy }, styles: { fontSize: 9 },
+      columnStyles: Object.fromEntries(head.map((_, i) => [i, { halign: i === 0 ? 'left' : 'right' }])) });
+    return doc.lastAutoTable.finalY + 14;
+  };
+  let y = t(['Ringkasan', 'Bulan ini', 'Bulan lalu', 'Selisih'], [
+    ['Setoran', rp(rep.lr.pendapatan), rp(rep.prevLr.pendapatan), diff(rep.lr.pendapatan, rep.prevLr.pendapatan)],
+    ['Pengeluaran', rp(rep.lr.totalPengeluaran), rp(rep.prevLr.totalPengeluaran), diff(rep.lr.totalPengeluaran, rep.prevLr.totalPengeluaran)],
+    ['Laba bersih', rp(rep.lr.laba), rp(rep.prevLr.laba), diff(rep.lr.laba, rep.prevLr.laba)],
+  ], 80);
+  y = t(['Operasional', 'Jumlah'], [['Trip travel', String(rep.trips)], ['Penumpang', String(rep.pnp)], ['Hari rental', String(rep.hariRental)], ['Pesanan batal', String(rep.batal)]], y);
+  y = t(['Supir', 'Setoran', 'Penumpang', 'Hari rental', 'Fee', 'Kasbon', 'Gaji dibayar'],
+    Object.entries(rep.perDriver).map(([n, d]) => [n, rp(d.setoran), String(d.pnp), String(d.hari), rp(d.fee), rp(d.kasbon), rp(d.gaji)]), y);
+  y = t(['Pengeluaran per kategori', 'Jumlah'], Object.entries(rep.lr.pengeluaranByKat).map(([k, v]) => [k, rp(v)]).concat([['Total', rp(rep.lr.totalPengeluaran)]]), y);
+  t(['Tanggal', 'Setoran', 'Pengeluaran', 'Saldo'], rep.daily.map((d) => [tgl(d.tgl), rp(d.setoran), rp(d.pengeluaran), rp(d.saldo)]), y);
+  return doc.output('datauristring').split(',')[1];
+}

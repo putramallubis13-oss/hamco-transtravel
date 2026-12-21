@@ -22,7 +22,7 @@ export function emptyData() {
     pesanan: [], setoran: [], biaya: [], fee_log: [], gaji_rw: [], kasbon: [],
     gaji_comp: { Rahmad: comp(), Saka: comp() },
     logs: [], laporan_periode: [], locks: [],
-    settings: { pin: '1234', lapLocked: false },
+    settings: { pin: '1234', lockedMonths: [] },
     meta: { lastAutoBackup: null, lastShareBackup: null },
   };
 }
@@ -77,7 +77,7 @@ function withDefaults(d) {
     logs: Array.isArray(d.logs) ? d.logs : [],
     laporan_periode: Array.isArray(d.laporan_periode) ? d.laporan_periode : [],
     locks: Array.isArray(d.locks) ? d.locks : [],
-    settings: { ...e.settings, ...d.settings },
+    settings: { pin: d.settings.pin, lockedMonths: Array.isArray(d.settings.lockedMonths) ? d.settings.lockedMonths.filter((m) => /^\d{4}-\d{2}$/.test(m)) : [] },
     meta: { ...e.meta, ...(isObj(d.meta) ? d.meta : {}) },
   };
 }
@@ -258,4 +258,48 @@ export function findDuplicate(data, trip, nama, hp) {
   const n = String(nama || '').trim().toLowerCase();
   return data.pesanan.find((p) => p.status !== 'Batal' && sameTrip(p, trip) &&
     ((n && p.nama.trim().toLowerCase() === n) || (hp && p.hp === hp))) || null;
+}
+
+// ── Laporan bulanan & kunci per bulan ──
+export function prevMonth(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
+export function isMonthLocked(data, tgl) {
+  return !!tgl && (data.settings.lockedMonths || []).includes(String(tgl).slice(0, 7));
+}
+
+export function monthReport(data, ym) {
+  const dari = `${ym}-01`, sampai = `${ym}-31`;
+  const inM = (t) => isStr(t) && t.slice(0, 7) === ym;
+  const lr = labaRugi(data, { dari, sampai, driver: 'all' });
+  const pm = prevMonth(ym);
+  const prevLr = labaRugi(data, { dari: `${pm}-01`, sampai: `${pm}-31`, driver: 'all' });
+  const orderDate = (p) => (p.tipe === 'rental' ? p.mulai : p.tgl);
+  const live = data.pesanan.filter((p) => p.status !== 'Batal' && inM(orderDate(p)));
+  const travel = live.filter((p) => p.tipe === 'travel');
+  const trips = new Set(travel.map((p) => `${p.tgl}|${p.rute}|${p.jadwal}|${p.armada}`)).size;
+  const sum = (arr, f) => arr.reduce((a, x) => a + num(f(x)), 0);
+  const stor = data.setoran.filter((s) => inM(s.tgl));
+  const perDriver = {};
+  for (const drv of DRIVERS) {
+    const mine = live.filter((p) => p.driver === drv);
+    const st = stor.filter((s) => s.driver === drv);
+    perDriver[drv] = {
+      setoran: sum(st, (s) => s.jumlah_kotor), bersih: sum(st, (s) => s.jumlah),
+      pnp: sum(mine.filter((p) => p.tipe === 'travel'), (p) => p.pnp), hari: sum(mine.filter((p) => p.tipe === 'rental'), (p) => p.hari),
+      fee: sum(data.fee_log.filter((f) => f.driver === drv && inM(f.tgl)), (f) => f.jumlah),
+      kasbon: sum(data.kasbon.filter((k) => k.driver === drv && inM(k.tgl)), (k) => k.jumlah),
+      gaji: sum(data.gaji_rw.filter((g) => g.driver === drv && inM(g.tgl)), (g) => g.jumlah),
+    };
+  }
+  const days = {};
+  const day = (t) => (days[t] = days[t] || { tgl: t, setoran: 0, pengeluaran: 0 });
+  for (const s of stor) { day(s.tgl).setoran += num(s.jumlah_kotor); day(s.tgl).pengeluaran += num(s.total_biaya); }
+  for (const b of data.biaya) if (inM(b.tgl)) day(b.tgl).pengeluaran += num(b.jumlah);
+  let saldo = 0;
+  const daily = Object.values(days).sort((a, b) => (a.tgl > b.tgl ? 1 : -1)).map((d) => ({ ...d, saldo: (saldo += d.setoran - d.pengeluaran) }));
+  const batal = data.pesanan.filter((p) => p.status === 'Batal' && inM(orderDate(p))).length;
+  return { ym, prevYm: pm, lr, prevLr, trips, pnp: sum(travel, (p) => p.pnp), hariRental: sum(live.filter((p) => p.tipe === 'rental'), (p) => p.hari), batal, perDriver, daily };
 }
