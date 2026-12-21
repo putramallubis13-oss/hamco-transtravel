@@ -102,9 +102,9 @@ test('feeFor', () => {
   expect(C.feeFor(R({ hari: 2 }))).toBe(200000);
 });
 
-test('uncoveredOrders excludes Batal, other drivers and already-covered orders', () => {
+test('uncoveredOrders: only Selesai orders, excludes other drivers and already-covered orders', () => {
   const d = D({
-    pesanan: [T(), T({ id: 'b', seats: [2] }), T({ id: 'c', status: 'Batal' }), T({ id: 'd', driver: 'Saka', armada: 'hyundai' }), R()],
+    pesanan: [T({ status: 'Selesai' }), T({ id: 'b', seats: [2], status: 'Selesai' }), T({ id: 'c', status: 'Batal' }), T({ id: 'd', driver: 'Saka', armada: 'hyundai', status: 'Selesai' }), R({ status: 'Selesai' }), T({ id: 'e', seats: [4] })],
     setoran: [{ id: 'ST-001', driver: 'Rahmad', tgl: '2026-12-24', tipe_setoran: 'travel', pesanan_ids: ['b'] }],
   });
   expect(C.uncoveredOrders(d, 'Rahmad', '2026-12-24', 'travel').map((p) => p.id)).toEqual(['HT-1']);
@@ -230,4 +230,9 @@ test('findDuplicate: same name (any case/spaces) or same HP in the same trip', (
   expect(C.findDuplicate(d, trip, 'Budi', '')).toBeNull(); // cancelled order ignored
   expect(C.findDuplicate(d, { ...trip, jadwal: '17.00 - Sore' }, 'Ani', '')).toBeNull();
   expect(C.findDuplicate(d, trip, 'Citra', '')).toBeNull(); // empty HP never matches
+});
+
+test('pendingOrders: not yet Selesai (Menunggu/Jalan) for that driver, date and type', () => {
+  const d = D({ pesanan: [T({ status: 'Selesai' }), T({ id: 'b', seats: [2], status: 'Jalan' }), T({ id: 'c', seats: [3] }), T({ id: 'x', seats: [5], status: 'Batal' })] });
+  expect(C.pendingOrders(d, 'Rahmad', '2026-12-24', 'travel').map((p) => p.id)).toEqual(['b', 'c']);
 });

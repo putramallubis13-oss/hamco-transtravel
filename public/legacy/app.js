@@ -392,7 +392,13 @@ function renderSetorForm() {
   var list = C.uncoveredOrders(DATA, $('st-drv').value, $('st-tgl').value, stTipe);
   $('st-pick').innerHTML = list.length ? list.map(function (p) {
     return '<label class="pick"><input type="checkbox" class="st-p" value="' + p.id + '" checked onchange="hitSetor()"><span style="flex:1"><b>' + escH(p.id) + '</b> · ' + escH(p.nama) + '<br><span style="color:var(--mt)">' + (p.tipe === 'travel' ? escH(p.jadwal) + ' · ' + escH(p.rute) + ' · ' + p.pnp + ' pnp' : escH(p.mulai) + ' → ' + escH(p.selesai) + ' · ' + p.hari + ' hari') + '</span></span><span style="color:#1e7e44;font-weight:600">' + fmtRp(C.feeFor(p)) + '</span></label>';
-  }).join('') : '<div style="font-size:10px;color:var(--mt);margin-bottom:8px">Tidak ada pesanan ' + stTipe + ' ' + escH($('st-drv').value) + ' di tanggal ini yang belum disetor.</div>';
+  }).join('') : '<div style="font-size:10px;color:var(--mt);margin-bottom:8px">Tidak ada pesanan ' + stTipe + ' ' + escH($('st-drv').value) + ' yang sudah Selesai dan belum disetor di tanggal ini.</div>';
+  var pend = C.pendingOrders(DATA, $('st-drv').value, $('st-tgl').value, stTipe);
+  if (pend.length) {
+    $('st-pick').innerHTML += '<div style="font-size:10px;color:#9a6b0a;margin:4px 0">Pesanan belum Selesai (belum bisa disetor):</div>' + pend.map(function (p) {
+      return '<div class="pick" style="background:#fef9e7"><span style="flex:1"><b>' + escH(p.id) + '</b> · ' + escH(p.nama) + ' · ' + p.status + '</span><button class="abtn abtn-s" style="font-size:9px;padding:3px 9px" onclick="selesaiDariSetoran(\'' + p.id + '\')">Tandai Selesai</button></div>';
+    }).join('');
+  }
   if (!biayaRows.length) biayaRows = [{ nama: 'BBM', jumlah: '' }];
   drawBiayaRows(); hitSetor();
 }
@@ -403,9 +409,11 @@ function drawBiayaRows() {
 }
 function addBiayaRow() { biayaRows.push({ nama: '', jumlah: '' }); drawBiayaRows(); }
 function delBiayaRow(i) { biayaRows.splice(i, 1); drawBiayaRows(); hitSetor(); }
+function selesaiDariSetoran(id) { setStatus(id, 'Selesai'); renderSetorForm(); }
 function pickedOrders() {
   var ids = Array.prototype.map.call(document.querySelectorAll('.st-p:checked'), function (c) { return c.value; });
-  return DATA.pesanan.filter(function (p) { return ids.indexOf(p.id) !== -1; });
+  // hanya pesanan Selesai yang belum disetor, untuk supir/tanggal/jenis ini
+  return C.uncoveredOrders(DATA, $('st-drv').value, $('st-tgl').value, stTipe).filter(function (p) { return ids.indexOf(p.id) !== -1; });
 }
 function hitSetor() {
   var kotor = intVal('st-kotor'), biaya = biayaRows.reduce(function (s, b) { return s + (parseInt(b.jumlah, 10) || 0); }, 0);
@@ -421,6 +429,7 @@ function simpanSetor() {
   var tb = bd.reduce(function (s, b) { return s + b.jumlah; }, 0);
   if (tb > kotor) { T('Potongan biaya lebih besar dari pendapatan', 'err'); return; }
   var orders = pickedOrders();
+  if (!orders.length) { T('Pilih minimal satu pesanan yang sudah Selesai. Tandai pesanan Selesai dulu.', 'err'); return; }
   var id = nextId('ST', DATA.setoran), now = new Date().toISOString();
   var s = { id: id, driver: drv, tgl: tgl, tipe_setoran: stTipe, pesanan_ids: orders.map(function (p) { return p.id; }),
     pesanan_detail: orders.map(function (p) { return { id: p.id, pnp: p.pnp || 0, hari: p.hari || 0 }; }),

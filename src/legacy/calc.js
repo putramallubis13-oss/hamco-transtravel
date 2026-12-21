@@ -156,10 +156,16 @@ export function rentalConflict(data, { armada, driver, mulai, selesai }, skipId 
 }
 
 // ── Setoran & fee ──
+// Pesanan yang bisa disetor: sudah Selesai, belum masuk setoran mana pun.
 export function uncoveredOrders(data, driver, tgl, tipe) {
   const covered = new Set(data.setoran.flatMap((s) => s.pesanan_ids || []));
-  return data.pesanan.filter((p) => p.status !== 'Batal' && p.driver === driver && p.tipe === tipe &&
+  return data.pesanan.filter((p) => p.status === 'Selesai' && p.driver === driver && p.tipe === tipe &&
     !covered.has(p.id) && datesOf(p).includes(tgl));
+}
+
+// Pesanan yang belum bisa disetor karena belum ditandai Selesai.
+export function pendingOrders(data, driver, tgl, tipe) {
+  return data.pesanan.filter((p) => aktif(p) && p.driver === driver && p.tipe === tipe && datesOf(p).includes(tgl));
 }
 
 export function feeFor(p) {

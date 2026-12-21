@@ -66,7 +66,11 @@ try:
     pg.screenshot(path=f'{OUT}/3-pesanan.png')
     # setoran
     tab('setoran')
-    check(pg.locator('.st-p').count() == 1 and 'Rp 10.000' in pg.inner_text('#st-pick'), 'uncovered order listed with fee Rp 10.000')
+    check(pg.locator('.st-p').count() == 0 and 'belum Selesai' in pg.inner_text('#st-pick'), 'order not yet Selesai is not offered for setoran')
+    pg.fill('#st-kotor', '300000'); pg.click('#btn-setor')
+    check('Selesai' in toast() and pg.evaluate('DATA.setoran.length') == 0, 'setoran cannot be saved before an order is Selesai')
+    pg.click('#st-pick button:has-text("Tandai Selesai")'); pg.wait_for_timeout(200)
+    check(pg.locator('.st-p').count() == 1 and 'Rp 10.000' in pg.inner_text('#st-pick'), 'after Selesai the order is listed with fee Rp 10.000')
     pg.fill('#st-kotor', '300000'); pg.fill('#st-biaya input[type=number]', '50000'); pg.dispatch_event('#st-biaya input[type=number]', 'input')
     check(pg.inner_text('#st-s-bersih') == rp(250000), 'bersih = 300.000 - 50.000')
     pg.screenshot(path=f'{OUT}/4-setoran.png')
@@ -107,7 +111,7 @@ try:
     pg.wait_for_timeout(300)
     pg.reload(); login('1234'); check(pg.locator('#pin-screen.h').count() == 0, 'old PIN rejected after restart')
     pg.wait_for_timeout(300); login('4321'); check(pg.locator('#pin-screen.h').count() == 1, 'new PIN works after restart')
-    tab('pesanan'); check('Kursi 1, 2' in pg.inner_text('#pesanan-list') and 'Citra' in pg.inner_text('#pesanan-list'), 'data persists after restart :: ' + pg.inner_text('#pesanan-list')[:200] + ' :: n=' + str(pg.evaluate('DATA.pesanan.length')))
+    tab('pesanan'); check(pg.evaluate('DATA.pesanan.length') == 2 and pg.evaluate('DATA.setoran.length') == 1 and 'Citra' in pg.inner_text('#pesanan-list'), 'data persists after restart :: ' + pg.inner_text('#pesanan-list')[:200] + ' :: n=' + str(pg.evaluate('DATA.pesanan.length')))
     # backup / restore
     backup = pg.evaluate('HTCalc.serializeBackup(DATA)'); bpath = f'{OUT}/backup.json'; open(bpath, 'w').write(backup)
     bad = f'{OUT}/bad.json'; open(bad, 'w').write(json.dumps({'app': 'hamco-trans', 'version': 1, 'state': {'trips': {}, 'bookings': []}}))
@@ -117,7 +121,7 @@ try:
     pg.set_input_files('#bk-file', bpath); pg.wait_for_selector('#mov:not(.h)')
     with pg.expect_download() as pre: pg.click('#m-ok')
     check(pre.value.suggested_filename.startswith('hamco-backup-'), 'a copy of current data is saved before restore'); pg.wait_for_timeout(300)
-    tab('pesanan'); check('Kursi 1, 2' in pg.inner_text('#pesanan-list') and 'Citra' in pg.inner_text('#pesanan-list'), 'restore brings data back')
+    tab('pesanan'); check(pg.evaluate('DATA.pesanan.length') == 2 and pg.evaluate('DATA.setoran.length') == 1 and 'Citra' in pg.inner_text('#pesanan-list'), 'restore brings data back')
     tab('kontrol'); pg.screenshot(path=f'{OUT}/7-kontrol.png')
     # data rusak: jangan ditimpa saat login
     pg.evaluate("localStorage.setItem('hamco-data-v2','{rusak')"); pg.reload(); login('4321' if False else '1234'); pg.wait_for_timeout(300)
