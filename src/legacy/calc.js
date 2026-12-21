@@ -404,12 +404,12 @@ export function registerMember(data, { nama, hp, now = new Date().toISOString() 
   return { ok: true, member };
 }
 
-// paid: kursi bayar normal (pesanan tidak batal); used: kursi Rp 50.000 yang sudah diberikan.
+// paid: kursi bayar normal dari trip yang sudah Selesai; used: kursi Rp 50.000 yang sudah diberikan (pesanan tidak batal).
 // Kursi berikutnya jadi Rp 50.000 bila paid >= 5 × (used + 1). Tidak bisa ditumpuk.
 function memberCounts(data, hp) {
   const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === hp && p.status !== 'Batal');
   const used = mine.reduce((a, p) => a + (p.diskonSeats || []).length, 0);
-  const paid = mine.reduce((a, p) => a + p.seats.length, 0) - used;
+  const paid = mine.filter((p) => p.status === 'Selesai').reduce((a, p) => a + p.seats.filter((s) => !(p.diskonSeats || []).includes(s)).length, 0);
   return { paid, used };
 }
 

@@ -18,12 +18,26 @@ test('registerMember: auto code, normalised HP, one member per HP', () => {
   expect(C.memberByHp(d, '')).toBeNull();
 });
 
-test('memberStats counts booked (not cancelled) seats; discount seats tracked separately', () => {
+test('memberStats counts only seats of Selesai trips; not-yet-finished and cancelled do not count', () => {
   const d = C.emptyData();
   C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
   d.pesanan.push(T({ id: 'a', seats: [1, 2, 3] }), T({ id: 'c', tgl: '2026-12-03', seats: [2], status: 'Menunggu' }),
+    T({ id: 'j', tgl: '2026-12-03', seats: [4], status: 'Jalan' }),
     T({ id: 'd', tgl: '2026-12-04', seats: [5], status: 'Batal' }), T({ id: 'o', hp: '081300000000', seats: [4, 5, 6, 7, 8] }));
-  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 4, used: 0, progress: 4, available: 0 });
+  expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 3, used: 0, progress: 3, available: 0 });
+  d.pesanan.find((p) => p.id === 'c').status = 'Selesai';
+  expect(C.memberStats(d, 'HTM-001')).toMatchObject({ paid: 4, progress: 4 });
+});
+
+test('a seat that is booked but not finished does not move the count toward the 6th', () => {
+  const d = C.emptyData();
+  C.registerMember(d, { nama: 'Ani', hp: '081234567890' });
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3, 4] }), T({ id: 'p', tgl: '2026-12-05', seats: [1], status: 'Menunggu' }));
+  // the unfinished seat is ignored: 4 done, new seats are the 5th and 6th
+  expect(C.memberDiscountSeats(d, '081234567890', [2, 3])).toEqual([3]);
+  d.pesanan.find((p) => p.id === 'p').status = 'Selesai';
+  // now 5 done: the first new seat is the 6th
+  expect(C.memberDiscountSeats(d, '081234567890', [2, 3])).toEqual([2]);
 });
 
 test('owner example: 3 seats before, books 4 now -> 6th seat Rp 50.000, 7th starts the next round', () => {
@@ -32,6 +46,8 @@ test('owner example: 3 seats before, books 4 now -> 6th seat Rp 50.000, 7th star
   d.pesanan.push(T({ id: 'a', seats: [1, 2, 3] }));
   expect(C.memberDiscountSeats(d, '081234567890', [2, 3, 4, 5])).toEqual([4]);
   d.pesanan.push(T({ id: 'b', tgl: '2026-12-09', seats: [2, 3, 4, 5], pnp: 4, diskonSeats: [4], status: 'Menunggu' }));
+  expect(C.memberDiscountSeats(d, '081234567890', [1])).toEqual([]); // discount already reserved, no stacking
+  d.pesanan.find((p) => p.id === 'b').status = 'Selesai';
   expect(C.memberStats(d, 'HTM-001')).toEqual({ paid: 6, used: 1, progress: 1, available: 0 });
 });
 

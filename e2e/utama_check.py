@@ -174,7 +174,7 @@ try:
     check(pg.evaluate("DATA.pesanan.find(p=>p.nama==='Dodi'&&p.tgl!=='2026-11-02').diskonSeats") == [4], 'discount applied to one seat')
     check('HARGA MEMBER' in pg.evaluate("HTCalc.ticketText(DATA.pesanan.find(p=>p.nama==='Dodi'&&p.tgl!=='2026-11-02'))"), 'ticket shows member price')
     pg.click('#m-body button:has-text("Tutup")'); tab('member')
-    check('1 kursi Rp 50.000' not in pg.inner_text('#mb-list') and '1/5' in pg.inner_text('#mb-list'), 'discount used, 7th seat starts next round (1/5)')
+    check('1 kursi Rp 50.000' not in pg.inner_text('#mb-list') and '0/5' in pg.inner_text('#mb-list'), 'discount used; unfinished seats not counted yet (0/5)')
     pg.screenshot(path=f'{OUT}/9-member.png')
     # data rusak: jangan ditimpa saat login
     pg.evaluate("localStorage.setItem('hamco-data-v2','{rusak')"); pg.reload(); login('4321' if False else '1234'); pg.wait_for_timeout(300)

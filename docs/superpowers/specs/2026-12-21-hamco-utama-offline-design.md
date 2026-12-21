@@ -75,3 +75,9 @@ Sinkron antar-HP, APK Driver, harga tiket, dan servis kendaraan.
 - **Urutan kursi:** kursi ke-6 jadi Rp 50.000, dan kursi ke-7 menjadi hitungan pertama putaran berikutnya. Contoh: sebelumnya 3 kursi, lalu pesan 4 kursi. Kursi ke-4 dan ke-5 bayar normal, kursi ke-6 Rp 50.000, kursi ke-7 dihitung 1/5.
 - **Rumus:** kursi berikutnya Rp 50.000 bila kursi berbayar ≥ 5 × (jumlah potongan yang sudah diberikan + 1).
 - **Pembatalan:** kalau pesanan yang berisi kursi potongan dibatalkan, jatahnya kembali ke pesanan berikutnya.
+
+### Revisi pemilik (21-12-2026 17:25)
+- **Kapan dihitung:** kursi tetap dihitung setelah trip Selesai, bukan saat dipesan.
+- **Potongan:** tetap otomatis dan tidak bisa ditumpuk.
+- **Kursi baru:** kursi dalam pesanan baru dihitung berurutan, dilanjutkan dari jumlah kursi yang sudah Selesai.
+- **Pesanan yang belum selesai:** kursinya tidak ikut dihitung. Tapi kalau pesanan itu sudah memakai potongan, jatah itu tetap terpakai, jadi potongan tidak bisa dipakai dua kali.
