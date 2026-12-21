@@ -36,6 +36,12 @@ try:
     check(pg.locator('#m-body button:has-text("Kirim tiket WA")').count() == 1, 'WA ticket offered after save')
     pg.click('#m-body button:has-text("Tutup")')
     check(pg.locator('#sg .s.bkd').count() == 2, 'booked seats shown as taken')
+    # pesanan dobel: peringatan, Batal tidak menyimpan
+    pg.fill('#f-nama', 'ani & budi'); pg.click('#sg .s[data-seat="5"]'); pg.click('#btn-simpan'); pg.wait_for_selector('#mov:not(.h)')
+    check('sudah ada di trip ini (kursi 1, 2)' in pg.inner_text('#m-body'), 'duplicate warning names the existing seats')
+    pg.click('#m-body button:has-text("Tidak")')
+    check(pg.locator('#sg .s.bkd').count() == 2 and pg.evaluate('DATA.pesanan.length') == 1, 'cancelling the warning saves nothing')
+    pg.click('#sg .s[data-seat="5"]'); pg.fill('#f-nama', '')
     check(pg.locator('#f-drv').is_disabled(), 'driver locked to the trip driver')
     pg.select_option('#f-rute', 'Padang - Lubuk Sikaping')
     check('arah sebaliknya' in pg.inner_text('#conflict-msg') and pg.locator('#btn-simpan').is_disabled(), 'CAR_BUSY blocks other direction same time')

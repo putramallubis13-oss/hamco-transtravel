@@ -192,7 +192,7 @@ function redrawFS() {
   $('ssel').style.display = n ? 'flex' : 'none';
   if (n) { $('ssel-t').textContent = 'Kursi ' + selS.join(', '); $('ssel-c').textContent = n; }
 }
-function simpan() {
+function simpan(force) {
   var nama = $('f-nama').value.trim(), t = curTrip(), drv = $('f-drv').value;
   if (!nama || !t.tgl || !selS.length) { T('Isi nama, tanggal, dan pilih kursi', 'err'); return; }
   var hpRaw = $('f-hp').value.trim(), hp = hpRaw ? C.normalizePhone(hpRaw) : '';
@@ -202,6 +202,11 @@ function simpan() {
   if (code) { T(CONFLICT_MSG[code], 'err'); return; }
   var bk = C.bookedSeats(DATA, t), bentrok = selS.filter(function (s) { return bk.indexOf(s) !== -1; });
   if (bentrok.length) { T('Kursi ' + bentrok.join(', ') + ' sudah terisi', 'err'); return; }
+  var dup = force === true ? null : C.findDuplicate(DATA, t, nama, hp);
+  if (dup) {
+    confirmM('Pesanan dobel?', dup.nama + (dup.hp ? ' / ' + dup.hp : '') + ' sudah ada di trip ini (kursi ' + dup.seats.join(', ') + '). Tetap simpan?', 'Ya, simpan', function () { simpan(true); });
+    return;
+  }
   var id = nextPesananId();
   var p = { id: id, tipe: 'travel', nama: nama, hp: hp, rute: t.rute, armada: curArm, driver: drv, tgl: t.tgl, jadwal: t.jadwal, seats: selS.slice(), pnp: selS.length, catatan: $('f-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
   DATA.pesanan.unshift(p); addLog('pesanan', 'Pesanan baru ' + id, nama + ' · kursi ' + p.seats.join(', '), '#2980b9'); persist();

@@ -246,3 +246,10 @@ export function payGaji(data, driver, { tgl, periode, ket, now }) {
   data.laporan_periode.unshift({ id: `LP-${Date.parse(now) || Date.now()}-${driver}`, driver, dari: prev ? prev.tgl : `${tgl.slice(0, 7)}-01`, sampai: tgl, jumlah_gaji: jumlah, created_at: now });
   return { jumlah };
 }
+
+// Pesanan lain di trip yang sama dengan nama atau HP sama (untuk peringatan dobel), atau null.
+export function findDuplicate(data, trip, nama, hp) {
+  const n = String(nama || '').trim().toLowerCase();
+  return data.pesanan.find((p) => p.status !== 'Batal' && sameTrip(p, trip) &&
+    ((n && p.nama.trim().toLowerCase() === n) || (hp && p.hp === hp))) || null;
+}

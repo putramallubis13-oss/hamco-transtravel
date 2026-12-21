@@ -221,3 +221,13 @@ test('payGaji books salary, BPJS and angsuran, marks fees paid, writes the perio
   expect(C.payGaji(d, 'Saka', { tgl: '2026-12-31', periode: '2026-12', ket: 'Fee', now: '2026-12-31T11:00:00.000Z' }).jumlah).toBe(5000);
   expect(d.biaya.filter((b) => b.kategori === 'BPJS')).toHaveLength(1);
 });
+
+test('findDuplicate: same name (any case/spaces) or same HP in the same trip', () => {
+  const d = D({ pesanan: [T({ nama: 'Ani', hp: '081234567890', seats: [2] }), T({ id: 'x', nama: 'Budi', hp: '', status: 'Batal', seats: [3] })] });
+  const trip = { tgl: '2026-12-24', rute: 'Lubuk Sikaping - Padang', jadwal: '10.00 - Pagi', armada: 'hiace' };
+  expect(C.findDuplicate(d, trip, '  ani ', '').id).toBe('HT-1');
+  expect(C.findDuplicate(d, trip, 'Citra', '081234567890').id).toBe('HT-1');
+  expect(C.findDuplicate(d, trip, 'Budi', '')).toBeNull(); // cancelled order ignored
+  expect(C.findDuplicate(d, { ...trip, jadwal: '17.00 - Sore' }, 'Ani', '')).toBeNull();
+  expect(C.findDuplicate(d, trip, 'Citra', '')).toBeNull(); // empty HP never matches
+});
