@@ -8,7 +8,8 @@ const rute = (r) => String(r || '').replace(' - ', ' → ');
 export function ticketText(p) {
   return [
     '*TIKET HAMCO TRANS*', `Kode: ${p.id}`, `Nama: ${p.nama}`, `Tanggal: ${formatDateId(p.tgl)}`, `Jam: ${jam(p.jadwal)}`,
-    `Rute: ${rute(p.rute)}`, `Kursi: ${(p.seats || []).join(', ')}`, `Mobil: ${CARS[p.armada].nama}`, `Supir: ${p.driver}`, 'Terima kasih.',
+    `Rute: ${rute(p.rute)}`, `Kursi: ${(p.seats || []).join(', ')}`,
+    ...((p.diskonSeats || []).length ? [`HARGA MEMBER Rp 50.000: kursi ${p.diskonSeats.join(', ')}`] : []), `Mobil: ${CARS[p.armada].nama}`, `Supir: ${p.driver}`, 'Terima kasih.',
   ].join('\n');
 }
 
@@ -19,7 +20,7 @@ export function manifestText(orders) {
   return [
     '*DAFTAR PENUMPANG HAMCO TRANS*', `Tanggal: ${formatDateId(f.tgl)}`, `Jam: ${jam(f.jadwal)}`, `Rute: ${rute(f.rute)}`,
     `Mobil: ${CARS[f.armada].nama}`, `Supir: ${f.driver}`, '',
-    ...rows.map(({ s, p }) => `${s}. ${p.nama} - ${p.hp || '-'}`), '',
+    ...rows.map(({ s, p }) => `${s}. ${p.nama} - ${p.hp || '-'}${(p.diskonSeats || []).includes(s) ? ' (HARGA MEMBER Rp 50.000)' : ''}`), '',
     `Total: ${rows.length}/${CARS[f.armada].kursi} kursi`,
   ].join('\n');
 }
@@ -55,5 +56,21 @@ export function tripReportText(rep, driver, ym) {
     '*RENTAL*', ...(rep.rentals.length ? rep.rentals.map((r) => `${dm(r.mulai)}–${dm(r.selesai)} ${r.tujuan} · ${CARS[r.armada].nama} · ${r.hari} hari${tanda(r.status)}`) : ['Tidak ada rental.']), '',
     '*TOTAL*', `Trip travel : ${rep.totalTrip} trip, ${rep.totalPnp} penumpang`, `Rental      : ${rep.totalHari} hari`, `Fee (yang sudah selesai): ${rp(rep.fee)}`, '',
     'Mohon dicek. Kalau ada yang tidak sesuai, kabari admin.', '— Admin Hamco Trans',
+  ].join('\n');
+}
+
+// Pesan pengingat WA untuk member.
+export function memberMessage(m, st) {
+  const head = `Halo ${m.nama} (${m.id}), terima kasih sudah naik Hamco Trans.`;
+  if (st.available > 0) return `${head} Selamat! ${st.available} kursi perjalanan berikutnya cukup bayar Rp 50.000. Sebutkan kode member Anda saat memesan.`;
+  const sisa = 5 - st.progress;
+  return `${head} Anda sudah ${st.progress} dari 5 kursi. ${sisa} kursi lagi, perjalanan berikutnya 1 kursi cukup bayar Rp 50.000.`;
+}
+
+export function memberCardText(m, st) {
+  return [
+    '*KARTU MEMBER HAMCO TRANS*', `Nama : ${m.nama}`, `Kode : ${m.id}`, `No HP: ${m.hp}`, '',
+    `Kursi terkumpul: ${st.progress} dari 5`, `Potongan tersedia: ${st.available ? st.available + ' kursi Rp 50.000' : 'belum ada'}`, '',
+    'Setiap 5 kursi, 1 kursi berikutnya cukup Rp 50.000.',
   ].join('\n');
 }

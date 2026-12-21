@@ -3,14 +3,14 @@ import './legacy/style.css';
 import './legacy/icons.css';
 import { Capacitor } from '@capacitor/core';
 import * as calc from './legacy/calc.js';
-import { ticketText, manifestText, slipText, tripReportText } from './legacy/texts.js';
+import { ticketText, manifestText, slipText, tripReportText, memberMessage, memberCardText } from './legacy/texts.js';
 import { buildLrPdf, buildMonthPdf } from './legacy/pdf.js';
 import { normalizePhone, formatDateId } from './domain/text.js';
 import { shouldAutoBackup, isShareReminderDue } from './domain/backup.js';
 import { loadStateWithStatus, saveState } from './platform/persist.js';
 import { openWhatsApp, shareText, writeAutoBackup, shareBackup, shareFile, sharePdf, ensureStoragePermission } from './platform/device.js';
 
-window.HTCalc = { ...calc, ticketText, manifestText, slipText, tripReportText, normalizePhone, formatDateId };
+window.HTCalc = { ...calc, ticketText, manifestText, slipText, tripReportText, memberMessage, memberCardText, normalizePhone, formatDateId };
 
 window.HTStore = {
   isNative: Capacitor.isNativePlatform(),

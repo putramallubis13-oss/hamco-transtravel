@@ -55,3 +55,16 @@ Tampilan dan susunan tab mengikuti file pemilik, kecuali bagian yang diubah di b
 
 ## Bukan sasaran
 Sinkron antar-HP, APK Driver, harga tiket, dan servis kendaraan.
+
+## Tambahan: Membership (disetujui pemilik 21-12-2026)
+- **Tab Member:**
+  - Daftar member cukup dengan nama dan No. HP. Kode dibuat otomatis (HTM-001, …). Satu No. HP hanya untuk satu member.
+  - Ada pencarian, kartu member yang bisa dibagikan lewat WA, dan tombol WA pengingat.
+- **Cara hitung:**
+  - Pesanan travel dikenali sebagai milik member otomatis dari No. HP.
+  - Yang dihitung adalah kursi dari pesanan yang sudah Selesai. Kursi potongan tidak ikut dihitung.
+  - Setiap 5 kursi, member mendapat 1 kursi seharga Rp 50.000. Hitungan berulang.
+  - Kalau pesanan yang memakai potongan dibatalkan, jatah potongan kembali.
+- **Saat input pesanan:** kalau member berhak potongan, admin ditanya "Pakai sekarang?". Kursi yang dipakai ditandai HARGA MEMBER Rp 50.000 di tiket WA, di daftar penumpang supir, dan di kartu pesanan.
+- **Setelah "Selesai semua":** muncul daftar member di trip itu, masing-masing dengan tombol WA pengingat (progres x/5, atau "berhak potongan").
+- **Fee supir** tidak berubah.

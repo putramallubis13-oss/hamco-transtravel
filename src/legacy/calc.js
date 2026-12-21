@@ -1,4 +1,5 @@
 // Perhitungan murni Hamco Trans (tanpa tampilan, tanpa penyimpanan). Semua uang dalam rupiah.
+import { normalizePhone } from '../domain/text.js';
 
 export const CARS = Object.freeze({
   hiace: { nama: 'Hiace', kursi: 9, rows: [[1], [2, 3], [4, 5, 6], [7, 8, 9]], supirAwal: 'Rahmad' },
@@ -21,7 +22,7 @@ export function emptyData() {
     version: VERSION,
     pesanan: [], setoran: [], biaya: [], fee_log: [], gaji_rw: [], kasbon: [],
     gaji_comp: { Rahmad: comp(), Saka: comp() },
-    logs: [], laporan_periode: [], locks: [],
+    logs: [], laporan_periode: [], locks: [], members: [],
     settings: { pin: '1234', lockedMonths: [] },
     meta: { lastAutoBackup: null, lastShareBackup: null },
   };
@@ -37,6 +38,7 @@ function validOrder(p) {
   if (!STATUS.includes(p.status)) return false;
   if (p.tipe === 'travel') {
     if (!isDate(p.tgl) || !RUTE.includes(p.rute) || !JADWAL.includes(p.jadwal) || !Array.isArray(p.seats)) return false;
+    if (p.diskonSeats !== undefined && (!Array.isArray(p.diskonSeats) || !p.diskonSeats.every((s) => p.seats.includes(s)))) return false;
     return p.seats.every((s) => Number.isInteger(s) && s >= 1 && s <= CARS[p.armada].kursi);
   }
   if (p.tipe === 'rental') return isDate(p.mulai) && isDate(p.selesai);
@@ -62,6 +64,14 @@ export function validateData(d) {
       }
     }
   }
+  if (d.members !== undefined) {
+    if (!Array.isArray(d.members)) return false;
+    const mid = new Set(), mhp = new Set();
+    for (const m of d.members) {
+      if (!isObj(m) || !isStr(m.id) || !isStr(m.nama) || !isStr(m.hp) || mid.has(m.id) || mhp.has(m.hp)) return false;
+      mid.add(m.id); mhp.add(m.hp);
+    }
+  }
   for (const s of d.setoran) if (!isObj(s) || !isStr(s.id) || !DRIVERS.includes(s.driver)) return false;
   for (const k of ['biaya', 'fee_log', 'gaji_rw', 'kasbon']) {
     for (const x of d[k]) if (!isObj(x) || !isStr(x.id) || typeof x.jumlah !== 'number') return false;
@@ -77,6 +87,7 @@ function withDefaults(d) {
     logs: Array.isArray(d.logs) ? d.logs : [],
     laporan_periode: Array.isArray(d.laporan_periode) ? d.laporan_periode : [],
     locks: Array.isArray(d.locks) ? d.locks : [],
+    members: Array.isArray(d.members) ? d.members : [],
     settings: { pin: d.settings.pin, lockedMonths: Array.isArray(d.settings.lockedMonths) ? d.settings.lockedMonths.filter((m) => /^\d{4}-\d{2}$/.test(m)) : [] },
     meta: { ...e.meta, ...(isObj(d.meta) ? d.meta : {}) },
   };
@@ -371,4 +382,35 @@ export function driverTrips(data, driver, ym) {
     trips, rentals, totalTrip: trips.length, totalPnp: trips.reduce((a, t) => a + t.pnp, 0), totalHari: rentals.reduce((a, r) => a + r.hari, 0),
     fee: done.reduce((a, p) => a + feeFor(p), 0),
   };
+}
+
+// ── Membership ──
+export const MEMBER_TARGET = 5;
+export const MEMBER_HARGA = 50000;
+
+export function memberByHp(data, hp) {
+  const n = normalizePhone(hp);
+  return (n && (data.members || []).find((m) => m.hp === n)) || null;
+}
+
+export function registerMember(data, { nama, hp, now = new Date().toISOString() }) {
+  const n = String(nama || '').trim();
+  if (!n) return { ok: false, error: 'NAME_REQUIRED' };
+  const h = normalizePhone(hp);
+  if (!h) return { ok: false, error: 'PHONE_INVALID' };
+  if (memberByHp(data, h)) return { ok: false, error: 'HP_TAKEN' };
+  const member = { id: nextId('HTM', data.members), nama: n, hp: h, created_at: now };
+  data.members.push(member);
+  return { ok: true, member };
+}
+
+// paid: kursi bayar normal dari pesanan Selesai; used: kursi potongan di pesanan yang tidak batal.
+export function memberStats(data, memberId) {
+  const m = (data.members || []).find((x) => x.id === memberId);
+  if (!m) return { paid: 0, progress: 0, earned: 0, used: 0, available: 0 };
+  const mine = data.pesanan.filter((p) => p.tipe === 'travel' && p.hp === m.hp);
+  const paid = mine.filter((p) => p.status === 'Selesai').reduce((a, p) => a + p.seats.filter((s) => !(p.diskonSeats || []).includes(s)).length, 0);
+  const used = mine.filter((p) => p.status !== 'Batal').reduce((a, p) => a + (p.diskonSeats || []).length, 0);
+  const earned = Math.floor(paid / MEMBER_TARGET);
+  return { paid, progress: paid % MEMBER_TARGET, earned, used, available: Math.max(0, earned - used) };
 }

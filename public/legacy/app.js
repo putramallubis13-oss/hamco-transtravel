@@ -120,6 +120,7 @@ function SW(name) {
   if (name === 'setoran') { renderSetorForm(); renderRekon(); }
   if (name === 'laporan') { renderLaporan(); if ($('lap-view-lr').style.display !== 'none') renderLR(); if ($('lap-view-bln').style.display !== 'none') renderBulanan(); }
   if (name === 'gaji') renderGaji();
+  if (name === 'member') renderMember();
   if (name === 'riwayat') swRwUtama('pesanan', $('rwt-pes'));
   if (name === 'kontrol') renderKontrol();
 }
@@ -193,7 +194,7 @@ function redrawFS() {
   $('ssel').style.display = n ? 'flex' : 'none';
   if (n) { $('ssel-t').textContent = 'Kursi ' + selS.join(', '); $('ssel-c').textContent = n; }
 }
-function simpan(force) {
+function simpan(force, memberChoice) {
   var nama = $('f-nama').value.trim(), t = curTrip(), drv = $('f-drv').value;
   if (!nama || !t.tgl || !selS.length) { T('Isi nama, tanggal, dan pilih kursi', 'err'); return; }
   var hpRaw = $('f-hp').value.trim(), hp = hpRaw ? C.normalizePhone(hpRaw) : '';
@@ -208,8 +209,21 @@ function simpan(force) {
     confirmM('Pesanan dobel?', dup.nama + (dup.hp ? ' / ' + dup.hp : '') + ' sudah ada di trip ini (kursi ' + dup.seats.join(', ') + '). Tetap simpan?', 'Ya, simpan', function () { simpan(true); });
     return;
   }
+  var mem = hp ? C.memberByHp(DATA, hp) : null, mst = mem ? C.memberStats(DATA, mem.id) : null, diskon = [];
+  if (mem && mst.available > 0) {
+    if (!memberChoice) {
+      $('m-title').textContent = 'Potongan member'; $('m-sub').textContent = mem.id;
+      $('m-body').innerHTML = '<div style="font-size:12px;margin-bottom:12px"><b>' + escH(mem.nama) + ' (' + escH(mem.id) + ')</b> berhak ' + mst.available + ' kursi Rp 50.000. Pakai sekarang?</div>' +
+        '<div style="display:flex;gap:7px"><button class="btn-pr" style="background:#eee;color:#333" id="mb-nanti">Nanti saja</button><button class="btn-pr" style="background:#6b21a8" id="mb-pakai">Pakai</button></div>';
+      $('mb-nanti').onclick = function () { closeM(); simpan(true, 'no'); };
+      $('mb-pakai').onclick = function () { closeM(); simpan(true, 'yes'); };
+      $('mov').classList.remove('h');
+      return;
+    }
+    if (memberChoice === 'yes') diskon = selS.slice(0, mst.available);
+  }
   var id = nextPesananId();
-  var p = { id: id, tipe: 'travel', nama: nama, hp: hp, rute: t.rute, armada: curArm, driver: drv, tgl: t.tgl, jadwal: t.jadwal, seats: selS.slice(), pnp: selS.length, catatan: $('f-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
+  var p = { id: id, tipe: 'travel', nama: nama, hp: hp, rute: t.rute, armada: curArm, driver: drv, tgl: t.tgl, jadwal: t.jadwal, seats: selS.slice(), pnp: selS.length, diskonSeats: diskon, catatan: $('f-cat').value.trim(), status: 'Menunggu', histori: [{ waktu: new Date().toLocaleString('id-ID'), aksi: 'Dibuat' }] };
   DATA.pesanan.unshift(p); addLog('pesanan', 'Pesanan baru ' + id, nama + ' · kursi ' + p.seats.join(', '), '#2980b9'); persist();
   selS = []; ['f-nama', 'f-hp', 'f-cat'].forEach(function (x) { $(x).value = ''; });
   onTripChange(); renderDash();
@@ -217,7 +231,10 @@ function simpan(force) {
 }
 function showSaved(p) {
   $('m-title').textContent = 'Pesanan tersimpan'; $('m-sub').textContent = p.id;
-  $('m-body').innerHTML = '<div style="font-size:12px;margin-bottom:10px"><b>' + escH(p.nama) + '</b> · ' + (p.tipe === 'travel' ? 'Kursi ' + p.seats.join(', ') + ' · ' + escH(p.tgl) + ' ' + escH(p.jadwal) : escH(p.mulai) + ' → ' + escH(p.selesai)) + '</div>' +
+  var memS = p.hp ? C.memberByHp(DATA, p.hp) : null;
+  $('m-body').innerHTML = (memS ? '<div class="pill" style="background:#f3e8ff;color:#6b21a8;margin-bottom:6px">Member ' + escH(memS.id) + '</div>' : '') +
+    ((p.diskonSeats || []).length ? '<div style="font-size:11px;color:#6b21a8;font-weight:700;margin-bottom:6px">HARGA MEMBER Rp 50.000: kursi ' + p.diskonSeats.join(', ') + '</div>' : '') +
+    '<div style="font-size:12px;margin-bottom:10px"><b>' + escH(p.nama) + '</b> · ' + (p.tipe === 'travel' ? 'Kursi ' + p.seats.join(', ') + ' · ' + escH(p.tgl) + ' ' + escH(p.jadwal) : escH(p.mulai) + ' → ' + escH(p.selesai)) + '</div>' +
     (p.tipe === 'travel' && p.hp ? '<button class="btn-pr wa-btn" onclick="sendTicket(\'' + p.id + '\')"><i class="ti ti-brand-whatsapp"></i> Kirim tiket WA</button>' : '') +
     '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
   $('mov').classList.remove('h');
@@ -319,7 +336,9 @@ function renderP() {
           '<div style="background:var(--pr);border-radius:8px;padding:5px 9px;min-width:36px;text-align:center;flex-shrink:0"><div style="font-size:9px;color:rgba(255,255,255,.65)">Kursi</div><div style="font-size:13px;font-weight:700;color:var(--ac)">' + p.seats.join(' ') + '</div></div>' +
           '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700" data-copy="' + escH(p.nama) + '" onclick="cpTxt(this.dataset.copy)">' + escH(p.nama) + '</div>' +
           (p.hp ? '<div style="font-size:13px;font-weight:600;color:#2980b9;margin-top:2px" data-copy="' + escH(p.hp) + '" onclick="cpTxt(this.dataset.copy)">' + escH(p.hp) + '</div>' : '') +
-          '<div style="font-size:10px;color:var(--mt);margin-top:2px">' + escH(p.id) + (p.catatan ? ' · ' + escH(p.catatan) : '') + '</div></div>' +
+          '<div style="font-size:10px;color:var(--mt);margin-top:2px">' + escH(p.id) + (p.catatan ? ' · ' + escH(p.catatan) : '') + '</div>' +
+          (p.hp && C.memberByHp(DATA, p.hp) ? '<span class="pill" style="background:#f3e8ff;color:#6b21a8">Member ' + escH(C.memberByHp(DATA, p.hp).id) + '</span> ' : '') +
+          ((p.diskonSeats || []).length ? '<span class="pill" style="background:#6b21a8;color:#fff">HARGA MEMBER Rp 50.000 · kursi ' + p.diskonSeats.join(', ') + '</span>' : '') + '</div>' +
           '<div class="pill ' + sCls(p.status) + '">' + p.status + '</div></div>' +
           '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
           (act ? '<button class="abtn abtn-e" style="font-size:9px;padding:3px 9px" onclick="openEdit(\'' + p.id + '\')">Edit</button>' : '') +
@@ -359,6 +378,19 @@ function tripStatusBtn(k, st) {
   if (!ids.length) return;
   addLog('pesanan', 'Trip ' + t.tgl + ' ' + t.jadwal + ' → ' + st, ids.length + ' pesanan · ' + carName(t.armada), '#27ae60'); persist();
   renderP(); renderDash(); T('Trip → ' + st + ' (' + ids.length + ' pesanan)');
+  if (st === 'Selesai') showMemberReminders(ids);
+}
+function showMemberReminders(ids) {
+  var seen = {}, list = [];
+  DATA.pesanan.forEach(function (p) { if (ids.indexOf(p.id) === -1 || !p.hp) return; var m = C.memberByHp(DATA, p.hp); if (m && !seen[m.id]) { seen[m.id] = 1; list.push(m); } });
+  if (!list.length) return;
+  $('m-title').textContent = 'Kirim info ke member'; $('m-sub').textContent = list.length + ' member di trip ini';
+  $('m-body').innerHTML = list.map(function (m) {
+    var st = C.memberStats(DATA, m.id);
+    return '<div class="pick" style="display:block"><div><b>' + escH(m.nama) + '</b> · ' + escH(m.id) + '</div><div style="font-size:10px;color:var(--mt);margin:4px 0 6px">' + escH(C.memberMessage(m, st)) + '</div>' +
+      '<button class="abtn" style="font-size:10px;padding:4px 10px;color:#128c4a" onclick="waMember(\'' + m.id + '\')"><i class="ti ti-brand-whatsapp"></i> Kirim WA</button></div>';
+  }).join('') + '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
+  $('mov').classList.remove('h');
 }
 function shareManifest(k) {
   var all = DATA.pesanan.filter(function (p) { return p.tipe === 'travel' && p.status !== 'Batal' && grupKey(p) === k; });
@@ -857,4 +889,36 @@ function openTripReport(drv, ym) {
     '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
   $('tr-share').onclick = function () { S.shareText(text, 'Laporan trip ' + drv).then(function (r) { if (r === 'copied') T('Laporan trip disalin'); }, function () {}); };
   $('mov').classList.remove('h');
+}
+
+/* ── MEMBER ── */
+var MEMBER_ERR = { NAME_REQUIRED: 'Nama wajib diisi', PHONE_INVALID: 'Nomor HP tidak valid. Contoh: 081234567890', HP_TAKEN: 'No. HP ini sudah terdaftar sebagai member' };
+function daftarMember() {
+  var r = C.registerMember(DATA, { nama: $('mb-nama').value, hp: $('mb-hp').value, now: new Date().toISOString() });
+  if (!r.ok) { var ex = r.error === 'HP_TAKEN' ? C.memberByHp(DATA, $('mb-hp').value) : null; T(MEMBER_ERR[r.error] + (ex ? ' (' + ex.id + ' · ' + ex.nama + ')' : ''), 'err'); return; }
+  addLog('sistem', 'Member baru ' + r.member.id, r.member.nama, '#6b21a8'); persist();
+  $('mb-nama').value = ''; $('mb-hp').value = ''; renderMember(); T('Member ' + r.member.id + ' terdaftar');
+}
+function dots(st) { var n = st.available > 0 ? 5 : st.progress, h = ''; for (var i = 0; i < 5; i++) h += '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:3px;background:' + (i < n ? '#6b21a8' : '#e9ddf7') + '"></span>'; return h; }
+function renderMember() {
+  if (!DATA) return;
+  var q = $('mb-cari').value.trim().toLowerCase();
+  var list = DATA.members.filter(function (m) { return !q || (m.nama + ' ' + m.hp + ' ' + m.id).toLowerCase().indexOf(q) !== -1; }).slice().reverse();
+  $('mb-list').innerHTML = list.length ? list.map(function (m) {
+    var st = C.memberStats(DATA, m.id);
+    return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div style="font-size:12px;font-weight:700">' + escH(m.id) + ' · ' + escH(m.nama) + '</div><div style="font-size:10px;color:var(--mt)">' + escH(m.hp) + '</div></div>' +
+      (st.available ? '<span class="pill" style="background:#6b21a8;color:#fff">🎁 ' + st.available + ' kursi Rp 50.000</span>' : '') + '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;margin:8px 0">' + dots(st) + '<span style="font-size:11px;font-weight:700;color:#6b21a8">' + (st.available ? '5/5' : st.progress + '/5') + ' kursi</span></div>' +
+      '<div style="display:flex;gap:6px"><button class="abtn" style="font-size:10px;padding:4px 10px;color:#128c4a" onclick="waMember(\'' + m.id + '\')"><i class="ti ti-brand-whatsapp"></i> Kirim WA</button>' +
+      '<button class="abtn abtn-e" style="font-size:10px;padding:4px 10px" onclick="kartuMember(\'' + m.id + '\')"><i class="ti ti-id-badge"></i> Kartu</button></div></div>';
+  }).join('') : '<div class="kosong"><i class="ti ti-id-badge"></i><div style="font-size:11px">' + (q ? 'Tidak ditemukan.' : 'Belum ada member.') + '</div></div>';
+}
+function memberOf(id) { return DATA.members.find(function (m) { return m.id === id; }); }
+function waMember(id) {
+  var m = memberOf(id); if (!m) return;
+  S.openWhatsApp(m.hp, C.memberMessage(m, C.memberStats(DATA, id))).catch(function (e) { T(e.message || 'Tidak bisa membuka WhatsApp', 'err'); });
+}
+function kartuMember(id) {
+  var m = memberOf(id); if (!m) return;
+  S.shareText(C.memberCardText(m, C.memberStats(DATA, id)), 'Kartu member ' + m.id).then(function (r) { if (r === 'copied') T('Kartu member disalin'); }, function () {});
 }

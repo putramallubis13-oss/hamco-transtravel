@@ -45,6 +45,7 @@
   <div class="tab" data-pg="tambah" onclick="SW('tambah')"><i class="ti ti-plus"></i>Tambah</div>
   <div class="tab" data-pg="setoran" onclick="SW('setoran')"><i class="ti ti-cash"></i>Setoran</div>
   <div class="tab" data-pg="laporan" onclick="SW('laporan')"><i class="ti ti-chart-bar"></i>Laporan</div>
+  <div class="tab" data-pg="member" onclick="SW('member')"><i class="ti ti-id-badge"></i>Member</div>
   <div class="tab" data-pg="gaji" onclick="SW('gaji')"><i class="ti ti-wallet"></i>Gaji</div>
   <div class="tab" data-pg="riwayat" onclick="SW('riwayat')"><i class="ti ti-history"></i>Riwayat</div>
   <div class="tab" data-pg="kontrol" onclick="SW('kontrol')"><i class="ti ti-shield-check"></i>Kontrol</div>
@@ -302,6 +303,18 @@
   </div>
 </div>
 
+<!-- MEMBER -->
+<div id="pg-member" class="pg">
+  <div style="background:#f3e8ff;border:.5px solid #c084fc;border-radius:9px;padding:9px 11px;margin-bottom:10px;font-size:10px;color:#6b21a8;line-height:1.5"><strong>Membership:</strong> setiap 5 kursi travel (trip Selesai), 1 kursi berikutnya cukup <b>Rp 50.000</b>. Pesanan dikenali otomatis dari No. HP.</div>
+  <div class="card">
+    <div class="sec" style="margin-top:0">Daftar Member Baru</div>
+    <div class="fg"><div class="fl">Nama *</div><input class="fi" id="mb-nama" type="text" autocomplete="off"></div>
+    <div class="fg"><div class="fl">No. HP *</div><input class="fi" id="mb-hp" type="tel" placeholder="08xx"></div>
+    <button class="btn-pr" id="mb-daftar" onclick="daftarMember()">Daftarkan Member</button>
+  </div>
+  <div class="search-box"><input type="text" id="mb-cari" placeholder="Cari nama / HP / kode member..." oninput="renderMember()"></div>
+  <div id="mb-list"></div>
+</div>
 <!-- GAJI -->
 <div id="pg-gaji" class="pg">
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px">
