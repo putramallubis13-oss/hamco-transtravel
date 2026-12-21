@@ -635,7 +635,7 @@ function renderGaji() {
       '<div class="row-sb"><span class="rl">Sisa</span><span class="rv" style="font-weight:700;color:' + (sisa ? 'var(--dn)' : 'var(--sc)') + '">' + fmtRp(sisa) + '</span></div>' +
       (fees.length ? '<div class="fee-box"><div class="fee-title">Rincian fee belum dibayar</div>' + fees.map(function (f) { return '<div class="fee-item"><span>' + escH(f.tgl) + ' · ' + escH(f.detail) + '</span><span>' + fmtRp(f.jumlah) + '</span></div>'; }).join('') + '<div class="fee-total"><span>Total Fee</span><span>' + fmtRp(fee) + '</span></div></div>' : '<div style="font-size:10px;color:var(--mt);padding:5px 0">Fee muncul otomatis saat setoran disimpan.</div>') +
       '<div style="display:flex;gap:7px;margin-top:8px"><button onclick="openGajiForm(\'' + drv + '\')" style="flex:1;padding:8px;border-radius:7px;background:var(--pr);color:#fff;border:none;font-size:10px;font-weight:600">Atur Gaji Pokok</button><button onclick="bayarGaji(\'' + drv + '\')" style="flex:1;padding:8px;border-radius:7px;background:var(--sc);color:#fff;border:none;font-size:10px;font-weight:600">Bayar Gaji</button></div>' +
-      '<div class="gaji-rw">' + (rw.length ? rw.map(function (g) { return '<div class="gaji-rw-item"><span style="color:var(--mt)">' + escH(g.tgl) + ' · ' + escH(g.keterangan) + '</span><span style="font-weight:700;color:var(--sc)">' + fmtRp(g.jumlah) + '</span></div>'; }).join('') : '<div style="font-size:10px;color:var(--mt);text-align:center;padding:5px">Belum ada riwayat.</div>') + '</div></div>';
+      '<div class="gaji-rw">' + (rw.length ? rw.map(function (g) { return '<div class="gaji-rw-item"><span style="color:var(--mt)">' + escH(g.tgl) + ' · ' + escH(g.keterangan) + '</span><span style="font-weight:700;color:var(--sc)">' + fmtRp(g.jumlah) + slipBtn(g) + '</span></div>'; }).join('') : '<div style="font-size:10px;color:var(--mt);text-align:center;padding:5px">Belum ada riwayat.</div>') + '</div></div>';
   }).join('');
   $('gaji-total').textContent = fmtRp(tot);
   $('gaji-rw-all').innerHTML = DATA.gaji_rw.length ? DATA.gaji_rw.map(function (g) { return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;font-weight:600">' + escH(g.driver) + '</div><div style="font-size:10px;color:var(--mt)">' + escH(g.tgl) + ' · ' + escH(g.keterangan) + '</div></div><div style="font-size:13px;font-weight:700;color:var(--sc)">' + fmtRp(g.jumlah) + '</div></div></div>'; }).join('') : '<div class="kosong"><i class="ti ti-wallet"></i><div style="font-size:11px">Belum ada riwayat.</div></div>';
@@ -673,8 +673,18 @@ function prosesBayarGaji(drv) {
   if (lockedOn(tgl)) { lockMsg(tgl); return; }
   var r = C.payGaji(DATA, drv, { tgl: tgl, periode: pr, ket: ket, now: new Date().toISOString() });
   addLog('gaji', 'Gaji dibayar - ' + drv + ' (' + namaPeriode(pr) + ')', fmtRp(r.jumlah), '#27ae60'); persist();
-  closeM(); renderGaji(); renderLaporan(); renderDash(); T('Gaji ' + drv + ' ' + namaPeriode(pr) + ': ' + fmtRp(r.jumlah));
+  renderGaji(); renderLaporan(); renderDash(); T('Gaji ' + drv + ' ' + namaPeriode(pr) + ': ' + fmtRp(r.jumlah));
+  $('m-title').textContent = 'Gaji dibayar'; $('m-sub').textContent = drv + ' · ' + namaPeriode(pr);
+  $('m-body').innerHTML = '<div style="font-size:22px;font-weight:700;color:var(--sc);margin-bottom:10px">' + fmtRp(r.jumlah) + '</div>' +
+    '<button class="btn-pr wa-btn" onclick="shareSlip(\'' + r.id + '\')"><i class="ti ti-brand-whatsapp"></i> Bagikan slip gaji (WA)</button>' +
+    '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
 }
+function shareSlip(id) {
+  var g = DATA.gaji_rw.find(function (x) { return x.id === id; });
+  if (!g || !g.slip) { T('Slip tidak tersedia untuk pembayaran ini', 'err'); return; }
+  S.shareText(C.slipText(g), 'Slip gaji ' + g.driver).then(function (r) { if (r === 'copied') T('Slip gaji disalin'); }, function () {});
+}
+function slipBtn(g) { return g.slip ? ' <button class="abtn" style="font-size:9px;padding:2px 8px;color:#128c4a" onclick="shareSlip(\'' + g.id + '\')">Slip</button>' : ''; }
 function hitKasbonAdmin() {
   var drv = $('kb-drv').value, saldo = C.gajiSisa(DATA, drv, periode()), jml = intVal('kb-jml');
   $('kb-saldo').textContent = fmtRp(saldo);
@@ -725,7 +735,7 @@ function renderRwSetor(tipe) {
 }
 function renderRwGaji() {
   $('riwayat-gaji-list').innerHTML = DATA.gaji_rw.length ? DATA.gaji_rw.map(function (g) {
-    return '<div class="setor-hist"><div class="sh-header"><div class="drv-av ' + avCls(g.driver) + '" style="width:32px;height:32px;font-size:11px">' + ini(g.driver) + '</div><div style="flex:1"><div style="font-size:11px;font-weight:700">' + escH(g.driver) + ' <span style="font-weight:400;color:var(--mt)">' + escH(g.tgl) + '</span></div><div class="sh-bersih" style="color:var(--sc)">' + fmtRp(g.jumlah) + '</div><div style="font-size:10px;color:var(--mt)">' + escH(g.keterangan) + '</div></div><span class="sh-status ss-ok">Dibayar</span></div></div>';
+    return '<div class="setor-hist"><div class="sh-header"><div class="drv-av ' + avCls(g.driver) + '" style="width:32px;height:32px;font-size:11px">' + ini(g.driver) + '</div><div style="flex:1"><div style="font-size:11px;font-weight:700">' + escH(g.driver) + ' <span style="font-weight:400;color:var(--mt)">' + escH(g.tgl) + '</span></div><div class="sh-bersih" style="color:var(--sc)">' + fmtRp(g.jumlah) + '</div><div style="font-size:10px;color:var(--mt)">' + escH(g.keterangan) + '</div></div><span class="sh-status ss-ok">Dibayar</span>' + slipBtn(g) + '</div></div>';
   }).join('') : '<div class="kosong"><i class="ti ti-wallet"></i><div style="font-size:11px">Belum ada pembayaran gaji.</div></div>';
 }
 

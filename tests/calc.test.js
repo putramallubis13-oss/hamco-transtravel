@@ -303,3 +303,22 @@ test('setTripStatus moves every live order of one trip at once, leaves Batal and
   expect(C.tripStatus(d, trip)).toBe('Selesai');
   expect(C.tripStatus(d, { ...trip, jadwal: '17.00 - Sore' })).toBe('Menunggu');
 });
+
+test('payGaji stores a slip snapshot with summarised fees and kasbon', () => {
+  const d = C.emptyData();
+  d.gaji_comp.Rahmad = { pokok: 3000000, potongan: 0, bpjs: 100000, angsuran: 200000, dibayar: 0 };
+  d.pesanan.push(T({ id: 'a', seats: [1, 2, 3], pnp: 3, status: 'Selesai' }), T({ id: 'b', seats: [4], pnp: 1, status: 'Selesai' }),
+    T({ id: 'c', jadwal: '17.00 - Sore', seats: [1], pnp: 1, status: 'Selesai' }), R({ id: 'r', driver: 'Rahmad', armada: 'hiace', hari: 3, status: 'Selesai' }));
+  d.fee_log.push({ id: 'FE-1', driver: 'Rahmad', pesanan_id: 'a', tipe: 'travel', jumlah: 15000, paid: false },
+    { id: 'FE-2', driver: 'Rahmad', pesanan_id: 'b', tipe: 'travel', jumlah: 5000, paid: false },
+    { id: 'FE-3', driver: 'Rahmad', pesanan_id: 'c', tipe: 'travel', jumlah: 5000, paid: false },
+    { id: 'FE-4', driver: 'Rahmad', pesanan_id: 'r', tipe: 'rental', jumlah: 300000, paid: false });
+  d.kasbon.push({ id: 'KB-1', driver: 'Rahmad', jumlah: 500000, tgl: '2026-12-08', keterangan: 'Sekolah', created_at: '2026-12-08T08:00:00.000Z' });
+  const r = C.payGaji(d, 'Rahmad', { tgl: '2026-12-31', periode: '2026-12', ket: 'Gaji', now: '2026-12-31T10:00:00.000Z' });
+  expect(r.jumlah).toBe(2525000);
+  expect(d.gaji_rw[0].slip).toEqual({
+    pokok: 3000000, feeTravel: 25000, pnp: 5, trips: 2, feeRental: 300000, hari: 3, rentals: 1,
+    bpjs: 100000, angsuran: 200000, potongan: 0, kasbon: 500000, kasbonList: [{ tgl: '2026-12-08', ket: 'Sekolah', jumlah: 500000 }],
+    pendapatan: 3325000, totalPotongan: 800000, bersih: 2525000,
+  });
+});

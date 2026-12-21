@@ -23,3 +23,22 @@ export function manifestText(orders) {
     `Total: ${rows.length}/${CARS[f.armada].kursi} kursi`,
   ].join('\n');
 }
+
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const rp = (n) => (n < 0 ? '−' : '') + 'Rp ' + String(Math.abs(Math.round(n || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const dmy = (t) => t.split('-').reverse().join('/');
+
+// Slip gaji ringkas untuk dibagikan lewat WhatsApp. g = catatan gaji_rw dengan slip.
+export function slipText(g) {
+  const s = g.slip, [y, m] = (g.periode || g.tgl.slice(0, 7)).split('-');
+  return [
+    '*SLIP GAJI HAMCO TRANS*', `Supir   : ${g.driver}`, `Periode : ${BULAN[+m - 1]} ${y}`, `Dibayar : ${dmy(g.tgl)}`, '',
+    '*PENDAPATAN*', `Gaji pokok: ${rp(s.pokok)}`,
+    `Fee travel (${s.pnp} pnp, ${s.trips} trip): ${rp(s.feeTravel)}`, `Fee rental (${s.hari} hari, ${s.rentals} rental): ${rp(s.feeRental)}`,
+    `Total pendapatan: ${rp(s.pendapatan)}`, '',
+    '*POTONGAN*', `BPJS: ${rp(s.bpjs)}`, `Angsuran bank: ${rp(s.angsuran)}`, `Potongan lain: ${rp(s.potongan)}`, `Kasbon: ${rp(s.kasbon)}`,
+    ...s.kasbonList.map((k) => `  - ${dmy(k.tgl).slice(0, 5)} ${k.ket}: ${rp(k.jumlah)}`),
+    `Total potongan: ${rp(s.totalPotongan)}`, '',
+    `*GAJI BERSIH DIBAYAR: ${rp(s.bersih)}*`, '', 'Terima kasih atas kerja kerasnya.', '— Admin Hamco Trans',
+  ].join('\n');
+}

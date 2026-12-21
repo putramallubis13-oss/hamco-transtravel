@@ -183,10 +183,35 @@ function lastGajiAt(data, driver) {
   return ts.length ? ts.sort().pop() : '';
 }
 
-export function kasbonSinceLastGaji(data, driver) {
+function kasbonListSinceLastGaji(data, driver) {
   const last = lastGajiAt(data, driver);
-  return data.kasbon.filter((k) => k.driver === driver && (!last || (k.created_at || k.tgl || '') > last))
-    .reduce((s, k) => s + num(k.jumlah), 0);
+  return data.kasbon.filter((k) => k.driver === driver && (!last || (k.created_at || k.tgl || '') > last));
+}
+export function kasbonSinceLastGaji(data, driver) {
+  return kasbonListSinceLastGaji(data, driver).reduce((s, k) => s + num(k.jumlah), 0);
+}
+
+// Ringkasan isi slip gaji (dihitung sebelum pembayaran dicatat).
+function buildSlip(data, driver, periode, jumlah) {
+  const c = data.gaji_comp[driver] || {};
+  const paid = pokokPaid(data, driver, periode);
+  const fees = data.fee_log.filter((f) => f.driver === driver && !f.paid);
+  const order = (id) => data.pesanan.find((p) => p.id === id);
+  const tv = fees.filter((f) => f.tipe === 'travel'), rt = fees.filter((f) => f.tipe === 'rental');
+  const tvOrders = tv.map((f) => order(f.pesanan_id)).filter(Boolean), rtOrders = rt.map((f) => order(f.pesanan_id)).filter(Boolean);
+  const kb = kasbonListSinceLastGaji(data, driver);
+  const slip = {
+    pokok: paid ? 0 : num(c.pokok),
+    feeTravel: tv.reduce((a, f) => a + num(f.jumlah), 0), pnp: tvOrders.reduce((a, p) => a + num(p.pnp), 0),
+    trips: new Set(tvOrders.map((p) => `${p.tgl}|${p.rute}|${p.jadwal}|${p.armada}`)).size,
+    feeRental: rt.reduce((a, f) => a + num(f.jumlah), 0), hari: rtOrders.reduce((a, p) => a + num(p.hari), 0), rentals: rtOrders.length,
+    bpjs: paid ? 0 : num(c.bpjs), angsuran: paid ? 0 : num(c.angsuran), potongan: paid ? 0 : num(c.potongan),
+    kasbon: kb.reduce((a, k) => a + num(k.jumlah), 0), kasbonList: kb.map((k) => ({ tgl: k.tgl, ket: k.keterangan || '', jumlah: num(k.jumlah) })),
+  };
+  slip.pendapatan = slip.pokok + slip.feeTravel + slip.feeRental;
+  slip.totalPotongan = slip.bpjs + slip.angsuran + slip.potongan + slip.kasbon;
+  slip.bersih = jumlah;
+  return slip;
 }
 
 // Gaji pokok (dan potongan bulanannya) terutang sekali per periode (YYYY-MM).
@@ -243,14 +268,15 @@ export function payGaji(data, driver, { tgl, periode, ket, now }) {
   const paid = pokokPaid(data, driver, periode);
   const jumlah = gajiSisa(data, driver, periode);
   const prev = data.gaji_rw.filter((g) => g.driver === driver).sort((a, b) => ((b.created_at || '') > (a.created_at || '') ? 1 : -1))[0];
-  data.gaji_rw.unshift({ id: nextId('GJ', data.gaji_rw), driver, jumlah, tgl, periode, keterangan: ket + (paid ? ' (fee tambahan)' : ''), created_at: now });
+  const slip = buildSlip(data, driver, periode, jumlah);
+  data.gaji_rw.unshift({ id: nextId('GJ', data.gaji_rw), driver, jumlah, tgl, periode, keterangan: ket + (paid ? ' (fee tambahan)' : ''), created_at: now, slip });
   if (jumlah > 0) data.biaya.unshift({ id: nextId('BY', data.biaya), kategori: 'Gaji Driver', tgl, nama: `Gaji ${driver}`, jumlah, driver, auto: true });
   if (!paid && num(c.bpjs) > 0) data.biaya.unshift({ id: nextId('BY', data.biaya), kategori: 'BPJS', tgl, nama: `BPJS ${driver}`, jumlah: num(c.bpjs), driver, auto: true });
   if (!paid && num(c.angsuran) > 0) data.biaya.unshift({ id: nextId('BY', data.biaya), kategori: 'Angsuran', tgl, nama: `Angsuran Bank ${driver}`, jumlah: num(c.angsuran), driver, auto: true });
   for (const f of data.fee_log) if (f.driver === driver && !f.paid) f.paid = true;
   c.dibayar = 0;
   data.laporan_periode.unshift({ id: `LP-${Date.parse(now) || Date.now()}-${driver}`, driver, dari: prev ? prev.tgl : `${tgl.slice(0, 7)}-01`, sampai: tgl, jumlah_gaji: jumlah, created_at: now });
-  return { jumlah };
+  return { jumlah, id: data.gaji_rw[0].id };
 }
 
 // Pesanan lain di trip yang sama dengan nama atau HP sama (untuk peringatan dobel), atau null.

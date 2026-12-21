@@ -22,3 +22,16 @@ test('manifestText: sorted by seat, totals against capacity', () => {
     'Total: 3/9 kursi',
   ].join('\n'));
 });
+
+import { slipText } from '../src/legacy/texts.js';
+test('slipText: summarised WhatsApp salary slip', () => {
+  const g = { driver: 'Rahmad', periode: '2026-12', tgl: '2026-12-31', jumlah: 2525000, slip: {
+    pokok: 3000000, feeTravel: 25000, pnp: 5, trips: 2, feeRental: 300000, hari: 3, rentals: 1, bpjs: 100000, angsuran: 200000,
+    potongan: 0, kasbon: 500000, kasbonList: [{ tgl: '2026-12-08', ket: 'Sekolah', jumlah: 500000 }], pendapatan: 3325000, totalPotongan: 800000, bersih: 2525000 } };
+  expect(slipText(g)).toBe([
+    '*SLIP GAJI HAMCO TRANS*', 'Supir   : Rahmad', 'Periode : Desember 2026', 'Dibayar : 31/12/2026', '',
+    '*PENDAPATAN*', 'Gaji pokok: Rp 3.000.000', 'Fee travel (5 pnp, 2 trip): Rp 25.000', 'Fee rental (3 hari, 1 rental): Rp 300.000', 'Total pendapatan: Rp 3.325.000', '',
+    '*POTONGAN*', 'BPJS: Rp 100.000', 'Angsuran bank: Rp 200.000', 'Potongan lain: Rp 0', 'Kasbon: Rp 500.000', '  - 08/12 Sekolah: Rp 500.000', 'Total potongan: Rp 800.000', '',
+    '*GAJI BERSIH DIBAYAR: Rp 2.525.000*', '', 'Terima kasih atas kerja kerasnya.', '— Admin Hamco Trans',
+  ].join('\n'));
+});
