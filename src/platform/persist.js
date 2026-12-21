@@ -7,7 +7,6 @@ import { parseBackup } from '../domain/backup.js';
 
 const FILE = 'state.json';
 const TMP = 'state.tmp.json';
-const CORRUPT = 'state.corrupt.json';
 const LS_KEY = 'hamco-state';
 
 const native = () => Capacitor.isNativePlatform();
@@ -22,33 +21,44 @@ function decode(text) {
   }
 }
 
-export async function loadState() {
+async function read(path) {
+  try {
+    return (await Filesystem.readFile({ path, directory: Directory.Data, encoding: Encoding.UTF8 })).data;
+  } catch {
+    return null;
+  }
+}
+
+// Mengembalikan { state, corrupt }. corrupt = true bila data di HP rusak dan tidak bisa dipakai.
+export async function loadStateWithStatus() {
   if (!native()) {
     let text = null;
     try { text = localStorage.getItem(LS_KEY); } catch { /* storage tidak tersedia */ }
-    return (text && decode(text)) || emptyState();
+    if (!text) return { state: emptyState(), corrupt: false };
+    const s = decode(text);
+    return s ? { state: s, corrupt: false } : { state: emptyState(), corrupt: true };
   }
-  const read = async (path) => {
-    try {
-      return (await Filesystem.readFile({ path, directory: Directory.Data, encoding: Encoding.UTF8 })).data;
-    } catch {
-      return null;
-    }
-  };
   const text = await read(FILE);
-  if (text === null) {
-    // Aplikasi mungkin tertutup tepat saat menyimpan: pakai file sementara bila utuh.
-    const tmp = await read(TMP);
-    return (tmp && decode(tmp)) || emptyState();
-  }
-  const state = decode(text);
-  if (state) return state;
-  // File rusak: simpan salinannya, jangan dibuang.
-  await Filesystem.writeFile({ path: CORRUPT, data: text, directory: Directory.Data, encoding: Encoding.UTF8 });
-  return emptyState();
+  const state = text === null ? null : decode(text);
+  if (state) return { state, corrupt: false };
+  // state.json hilang atau rusak: pakai file sementara bila utuh
+  // (aplikasi mungkin tertutup tepat saat menyimpan).
+  const tmp = await read(TMP);
+  const fromTmp = tmp && decode(tmp);
+  if (fromTmp) return { state: fromTmp, corrupt: false };
+  if (text === null) return { state: emptyState(), corrupt: false }; // belum pernah disimpan
+  // File rusak: simpan salinannya (nama unik), jangan dibuang.
+  try {
+    await Filesystem.writeFile({ path: `state.corrupt-${Date.now()}.json`, data: text, directory: Directory.Data, encoding: Encoding.UTF8 });
+  } catch { /* tetap lanjut */ }
+  return { state: emptyState(), corrupt: true };
 }
 
-export async function saveState(state) {
+export async function loadState() {
+  return (await loadStateWithStatus()).state;
+}
+
+async function writeNow(state) {
   const text = JSON.stringify(state);
   if (!native()) {
     localStorage.setItem(LS_KEY, text);
@@ -58,9 +68,18 @@ export async function saveState(state) {
   const move = () => Filesystem.rename({ from: TMP, to: FILE, directory: Directory.Data, toDirectory: Directory.Data });
   try {
     await move();
-  } catch {
-    // Sebagian versi Android menolak menimpa file: hapus dulu, lalu pindahkan.
+  } catch (err) {
+    // Sebagian versi Android menolak menimpa file. Hapus state.json hanya bila file sementara masih ada.
+    if ((await read(TMP)) === null) throw err;
     await Filesystem.deleteFile({ path: FILE, directory: Directory.Data }).catch(() => {});
     await move();
   }
+}
+
+// Penyimpanan dijalankan satu per satu, supaya dua simpanan tidak saling menimpa.
+let queue = Promise.resolve();
+export function saveState(state) {
+  const run = queue.then(() => writeNow(state), () => writeNow(state));
+  queue = run.catch(() => {});
+  return run;
 }

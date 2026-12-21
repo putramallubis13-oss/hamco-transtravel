@@ -3,7 +3,7 @@ import { CARS, DRIVERS, isValidTripKey } from './fleet.js';
 const APP = 'hamco-trans';
 const VERSION = 1;
 const DAY = 86400000;
-const FILE_RE = /^hamco-backup-\d{4}-\d{2}-\d{2}\.json$/;
+const FILE_RE = /^hamco-backup-\d{4}-\d{2}-\d{2}(-\d+)?\.json$/;
 
 export function serializeBackup(state, now = new Date()) {
   return JSON.stringify({ app: APP, version: VERSION, createdAt: now.toISOString(), state });
@@ -67,4 +67,11 @@ export function isShareReminderDue(meta, now = new Date()) {
 
 export function filesToPrune(names, keep = 4) {
   return names.filter((n) => FILE_RE.test(n)).sort().reverse().slice(keep);
+}
+
+// Cadangan otomatis hanya bila sudah waktunya dan ada data. HP yang baru dipasang ulang
+// (data kosong) tidak boleh menimpa atau menggeser cadangan lama yang masih bagus.
+export function shouldAutoBackup(state, now = new Date()) {
+  const hasData = state.bookings.length > 0 || Object.keys(state.trips).length > 0;
+  return hasData && isAutoBackupDue(state.meta, now);
 }

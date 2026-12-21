@@ -13,12 +13,14 @@ export async function openWhatsApp(phone08, text) {
   const phone = toWaNumber(phone08);
   const msg = encodeURIComponent(text);
   if (native()) {
+    let res;
     try {
-      await AppLauncher.openUrl({ url: `whatsapp://send?phone=${phone}&text=${msg}` });
-      return;
+      res = await AppLauncher.openUrl({ url: `whatsapp://send?phone=${phone}&text=${msg}` });
     } catch {
-      throw new Error('WhatsApp tidak ditemukan di HP ini.');
+      res = null;
     }
+    if (!res?.completed) throw new Error('WhatsApp tidak bisa dibuka. Pastikan WhatsApp terpasang di HP ini.');
+    return;
   }
   window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
 }

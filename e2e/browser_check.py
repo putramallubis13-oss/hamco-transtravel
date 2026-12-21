@@ -61,6 +61,16 @@ try:
     st['meta']['lastShareBackup']=datetime.now(timezone.utc).isoformat(); pg.evaluate("s=>localStorage.setItem('hamco-state',s)",json.dumps(st)); pg.reload(); pg.wait_for_selector('.trip-card')
     check(pg.locator('.banner').count()==0,'no banner when recent')
     pg.screenshot(path=f'{OUT}/0-today.png')
+    # restore picker accepts any file (WhatsApp/Drive may save backups as text/plain)
+    pg.goto('http://localhost:8765/#/backup'); pg.wait_for_selector('[data-file]',state='attached')
+    check(pg.get_attribute('[data-file]','accept') in (None,''),'restore input not filtered by type')
+    # malformed trip hash does not blank the screen
+    pg.goto('http://localhost:8765/#/trip/%E0%A4%A'); pg.wait_for_timeout(300)
+    check(pg.locator('.trip-card').count()==4,'bad hash falls back to home')
+    # corrupt stored data: warning + sent to backup screen
+    pg.evaluate("localStorage.setItem('hamco-state','{broken')"); pg.goto('http://localhost:8765/#/'); pg.reload(); pg.wait_for_timeout(500)
+    check('rusak' in pg.locator('#toast').inner_text(),'corrupt data warning')
+    check(pg.locator('[data-file]').count()==1,'corrupt data opens backup screen')
     b.close()
 finally:
   srv.kill()

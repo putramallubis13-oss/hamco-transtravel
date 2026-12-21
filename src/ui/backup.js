@@ -34,15 +34,20 @@ export function renderBackup(app, root) {
     </div>
     <div class="card pad">
       <p>Ambil data dari file cadangan. <b>Data di HP ini akan diganti.</b></p>
-      <label class="btn block file-btn">Pulihkan dari file<input type="file" accept="application/json,.json" hidden data-file></label>
+      <label class="btn block file-btn">Pulihkan dari file<input type="file" hidden data-file></label>
     </div>`;
 
-  root.querySelector('[data-now]').onclick = async () => {
+  root.querySelector('[data-now]').onclick = async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
     try {
       const name = await runAutoBackup(app);
       toast(`Cadangan tersimpan: ${name}`, 'ok');
     } catch (e) {
       toast(`Gagal membuat cadangan. ${e.message || ''}`);
+    } finally {
+      btn.disabled = false;
     }
   };
   root.querySelector('[data-share]').onclick = async () => {

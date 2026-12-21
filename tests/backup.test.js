@@ -51,3 +51,15 @@ test('filesToPrune keeps newest 4', () => {
   expect(filesToPrune(names).sort()).toEqual(['hamco-backup-2026-11-01.json', 'hamco-backup-2026-11-08.json']);
   expect(filesToPrune(['hamco-backup-2026-12-20.json'])).toEqual([]);
 });
+
+import { shouldAutoBackup } from '../src/domain/backup.js';
+test('shouldAutoBackup skips an empty state (fresh install must not overwrite good backups)', () => {
+  expect(shouldAutoBackup(emptyState(), NOW)).toBe(false);
+  expect(shouldAutoBackup({ ...S, meta: { lastAutoBackup: null } }, NOW)).toBe(true);
+  expect(shouldAutoBackup({ ...S, meta: { lastAutoBackup: daysAgo(1) } }, NOW)).toBe(false);
+});
+test('filesToPrune also prunes time-suffixed names', () => {
+  const names = ['hamco-backup-2026-11-01-93015.json', 'hamco-backup-2026-12-20.json', 'hamco-backup-2026-12-13.json',
+    'hamco-backup-2026-12-06.json', 'hamco-backup-2026-11-29.json'];
+  expect(filesToPrune(names)).toEqual(['hamco-backup-2026-11-01-93015.json']);
+});
