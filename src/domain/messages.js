@@ -7,6 +7,7 @@ const MESSAGES = {
   SEAT_INVALID: 'Nomor kursi tidak ada di mobil ini.',
   NAME_REQUIRED: 'Nama penumpang wajib diisi.',
   PHONE_INVALID: 'Nomor HP tidak valid. Contoh: 081234567890.',
+  INVALID: 'Data tidak valid.',
   NOT_FOUND: 'Pesanan tidak ditemukan.',
   BACKUP_INVALID: 'File ini bukan cadangan Hamco Trans yang valid. Data tidak diubah.',
   BACKUP_NEWER: 'Cadangan ini dari versi aplikasi yang lebih baru. Perbarui aplikasi dulu.',
