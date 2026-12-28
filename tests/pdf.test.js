@@ -53,3 +53,25 @@ test('buildSlipPdf shows pay, deductions and net pay', () => {
   expect(s).toContain('Bensin pribadi');
   expect(s).toContain('Rp 1.850.000');
 });
+
+test('every report PDF carries the Hamco logo and page numbers', () => {
+  const lr = { pendapatan: 1, travel: 1, rental: 0, pengeluaranByKat: {}, totalPengeluaran: 0, laba: 1 };
+  const all = [
+    buildLrPdf(lr, { judul: 'Keseluruhan', dari: '2026-12-01', sampai: '2026-12-31', dicetak: '28 Desember 2026' }),
+    buildMonthPdf(C.monthReport(C.emptyData(), '2026-12'), { namaBulan: 'Desember 2026', dicetak: '28 Desember 2026' }),
+    buildTripPdf({ trips: [], rentals: [], totalTrip: 0, totalPnp: 0, totalHari: 0, fee: 0 }, { driver: 'Saka', namaBulan: 'Desember 2026', dicetak: '28 Desember 2026' }),
+  ];
+  for (const b64 of all) {
+    const s = pdfText(b64);
+    expect(s).toContain('/Subtype /Image');
+    expect(s).toMatch(/Halaman 1 dari \d/);
+  }
+});
+
+test('slip PDF has signature spaces for driver and admin', () => {
+  const g = { driver: 'Saka', periode: '2026-12', tgl: '2026-12-28', slip: { pokok: 0, pnp: 0, trips: 0, feeTravel: 0, hari: 0, rentals: 0, feeRental: 0,
+    pendapatan: 0, bpjs: 0, angsuran: 0, potongan: 0, kasbon: 0, kasbonList: [], totalPotongan: 0, bersih: 0 } };
+  const s = pdfText(buildSlipPdf(g, { dicetak: '28 Desember 2026' }));
+  expect(s).toContain('Diterima oleh');
+  expect(s).toContain('Dibayar oleh');
+});
