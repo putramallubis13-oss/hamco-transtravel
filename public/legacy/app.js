@@ -707,6 +707,7 @@ function prosesBayarGaji(drv) {
   $('m-title').textContent = 'Gaji dibayar'; $('m-sub').textContent = drv + ' · ' + namaPeriode(pr);
   $('m-body').innerHTML = '<div style="font-size:22px;font-weight:700;color:var(--sc);margin-bottom:10px">' + fmtRp(r.jumlah) + '</div>' +
     '<button class="btn-pr wa-btn" onclick="shareSlip(\'' + r.id + '\')"><i class="ti ti-brand-whatsapp"></i> Bagikan slip gaji (WA)</button>' +
+    '<button class="btn-pr" style="background:#c0392b;margin-top:6px" onclick="shareSlipPdf(\'' + r.id + '\')"><i class="ti ti-file-type-pdf"></i> Bagikan slip sebagai PDF</button>' +
     '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
 }
 function shareSlip(id) {
@@ -714,7 +715,17 @@ function shareSlip(id) {
   if (!g || !g.slip) { T('Slip tidak tersedia untuk pembayaran ini', 'err'); return; }
   S.shareText(C.slipText(g), 'Slip gaji ' + g.driver).then(function (r) { if (r === 'copied') T('Slip gaji disalin'); }, function () {});
 }
-function slipBtn(g) { return g.slip ? ' <button class="abtn" style="font-size:9px;padding:2px 8px;color:#128c4a" onclick="shareSlip(\'' + g.id + '\')">Slip</button>' : ''; }
+function slipBtn(g) {
+  if (!g.slip) return '';
+  return ' <button class="abtn" style="font-size:9px;padding:2px 8px;color:#128c4a" onclick="shareSlip(\'' + g.id + '\')">Slip</button>' +
+    ' <button class="abtn" style="font-size:9px;padding:2px 8px;color:#c0392b" onclick="shareSlipPdf(\'' + g.id + '\')">PDF</button>';
+}
+function shareSlipPdf(id) {
+  var g = DATA.gaji_rw.find(function (x) { return x.id === id; });
+  if (!g || !g.slip) { T('Slip tidak tersedia untuk pembayaran ini', 'err'); return; }
+  S.shareSlipPdf('HAMCO_Slip_Gaji_' + g.driver + '_' + (g.periode || g.tgl.slice(0, 7)) + '.pdf', g, { dicetak: C.formatDateId(getToday()) })
+    .catch(function () { T('PDF gagal dibuat', 'err'); });
+}
 function hitKasbonAdmin() {
   var drv = $('kb-drv').value, saldo = C.gajiSisa(DATA, drv, periode()), jml = intVal('kb-jml');
   $('kb-saldo').textContent = fmtRp(saldo);
@@ -885,7 +896,12 @@ function openTripReport(drv, ym) {
   $('m-title').textContent = 'Laporan Trip ' + drv; $('m-sub').textContent = namaPeriode(ym);
   $('m-body').innerHTML = '<pre style="white-space:pre-wrap;font-family:inherit;font-size:11px;background:var(--bg);border-radius:8px;padding:10px;margin-bottom:9px;max-height:50vh;overflow:auto">' + escH(text) + '</pre>' +
     '<button class="btn-pr wa-btn" id="tr-share"><i class="ti ti-brand-whatsapp"></i> Bagikan ke supir (WA)</button>' +
+    '<button class="btn-pr" id="tr-pdf" style="background:#c0392b;margin-top:6px"><i class="ti ti-file-type-pdf"></i> Bagikan sebagai PDF</button>' +
     '<button class="btn-pr" style="background:#eee;color:#333;margin-top:6px" onclick="closeM()">Tutup</button>';
+  $('tr-pdf').onclick = function () {
+    S.shareTripPdf('HAMCO_Laporan_Trip_' + drv + '_' + ym + '.pdf', C.driverTrips(DATA, drv, ym), { driver: drv, namaBulan: namaPeriode(ym), dicetak: C.formatDateId(getToday()) })
+      .catch(function () { T('PDF gagal dibuat', 'err'); });
+  };
   $('tr-share').onclick = function () { S.shareText(text, 'Laporan trip ' + drv).then(function (r) { if (r === 'copied') T('Laporan trip disalin'); }, function () {}); };
   $('mov').classList.remove('h');
 }

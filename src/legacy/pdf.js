@@ -60,3 +60,61 @@ export function buildMonthPdf(rep, { namaBulan, dicetak }) {
   t(['Tanggal', 'Setoran', 'Pengeluaran', 'Saldo'], rep.daily.map((d) => [tgl(d.tgl), rp(d.setoran), rp(d.pengeluaran), rp(d.saldo)]), y);
   return doc.output('datauristring').split(',')[1];
 }
+
+const CAR_NAMA = { hiace: 'Hiace', hyundai: 'Hyundai' };
+const RUTE_SINGKAT = { 'Lubuk Sikaping - Padang': 'Lubuk Sikaping > Padang', 'Padang - Lubuk Sikaping': 'Padang > Lubuk Sikaping' };
+const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const statusTxt = (st) => (st === 'Selesai' ? 'Selesai' : 'Belum selesai');
+const NAVY = [26, 58, 92];
+
+function header(doc, title, sub) {
+  doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(...NAVY).text(title, 40, 50);
+  doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(90).text(sub, 40, 66);
+}
+function footer(doc, y) {
+  doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(150).text('Dokumen ini dibuat otomatis oleh aplikasi Hamco Trans.', 40, y);
+}
+
+// Laporan trip satu supir dalam satu bulan (base64).
+export function buildTripPdf(rep, { driver, namaBulan, dicetak }) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  header(doc, 'HAMCO TRANS - Laporan Trip Supir', `Supir: ${driver} · Periode ${namaBulan} · Dicetak ${dicetak}`);
+  const t = (head, body, startY, empty) => {
+    autoTable(doc, { startY, head: [head], body: body.length ? body : [[{ content: empty, colSpan: head.length, styles: { halign: 'center', textColor: 120 } }]],
+      theme: 'grid', headStyles: { fillColor: NAVY }, styles: { fontSize: 9 } });
+    return doc.lastAutoTable.finalY + 16;
+  };
+  doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(...NAVY).text('Travel', 40, 90);
+  let y = t(['Tanggal', 'Jam', 'Rute', 'Mobil', 'Penumpang', 'Status'],
+    rep.trips.map((x) => [tgl(x.tgl), x.jadwal.split(' ')[0], RUTE_SINGKAT[x.rute] || x.rute, CAR_NAMA[x.armada] || x.armada, String(x.pnp), statusTxt(x.status)]), 96, 'Tidak ada trip.');
+  doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(...NAVY).text('Rental', 40, y);
+  y = t(['Mulai', 'Selesai', 'Tujuan', 'Mobil', 'Hari', 'Status'],
+    rep.rentals.map((r) => [tgl(r.mulai), tgl(r.selesai), r.tujuan, CAR_NAMA[r.armada] || r.armada, String(r.hari), statusTxt(r.status)]), y + 6, 'Tidak ada rental.');
+  autoTable(doc, { startY: y, head: [['Total', '']], theme: 'grid', headStyles: { fillColor: NAVY }, styles: { fontSize: 10 }, columnStyles: { 1: { halign: 'right' } },
+    body: [['Trip travel', `${rep.totalTrip} trip, ${rep.totalPnp} penumpang`], ['Rental', `${rep.totalHari} hari`],
+      [{ content: 'Fee (yang sudah selesai)', styles: { fontStyle: 'bold' } }, { content: rp(rep.fee), styles: { fontStyle: 'bold' } }]] });
+  y = doc.lastAutoTable.finalY + 20;
+  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(90).text('Mohon dicek. Kalau ada yang tidak sesuai, kabari admin.', 40, y);
+  footer(doc, y + 18);
+  return doc.output('datauristring').split(',')[1];
+}
+
+// Slip gaji supir (base64).
+export function buildSlipPdf(g, { dicetak }) {
+  const s = g.slip, [yy, mm] = (g.periode || g.tgl.slice(0, 7)).split('-');
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  header(doc, 'HAMCO TRANS - SLIP GAJI', `Supir: ${g.driver} · Periode ${BULAN_ID[+mm - 1]} ${yy} · Dibayar ${tgl(g.tgl)} · Dicetak ${dicetak}`);
+  const bold = (c) => ({ content: c, styles: { fontStyle: 'bold' } });
+  autoTable(doc, { startY: 86, head: [['Pendapatan', 'Jumlah']], theme: 'grid', headStyles: { fillColor: NAVY }, styles: { fontSize: 10 }, columnStyles: { 1: { halign: 'right' } },
+    body: [['Gaji pokok', rp(s.pokok)], [`Fee travel (${s.pnp} penumpang, ${s.trips} trip)`, rp(s.feeTravel)],
+      [`Fee rental (${s.hari} hari, ${s.rentals} rental)`, rp(s.feeRental)], [bold('Total pendapatan'), bold(rp(s.pendapatan))]] });
+  autoTable(doc, { startY: doc.lastAutoTable.finalY + 14, head: [['Potongan', 'Jumlah']], theme: 'grid', headStyles: { fillColor: [192, 57, 43] }, styles: { fontSize: 10 }, columnStyles: { 1: { halign: 'right' } },
+    body: [['BPJS', rp(s.bpjs)], ['Angsuran bank', rp(s.angsuran)], ['Potongan lain', rp(s.potongan)], ['Kasbon', rp(s.kasbon)],
+      ...(s.kasbonList || []).map((k) => [`   - ${tgl(k.tgl)} ${k.ket}`, rp(k.jumlah)]), [bold('Total potongan'), bold(rp(s.totalPotongan))]] });
+  const y = doc.lastAutoTable.finalY + 18;
+  doc.setFillColor(39, 174, 96).rect(40, y, 515, 32, 'F');
+  doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(255).text('GAJI BERSIH DIBAYAR', 50, y + 21).text(rp(s.bersih), 545, y + 21, { align: 'right' });
+  doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(60).text('Terima kasih atas kerja kerasnya.', 40, y + 60).text('Admin Hamco Trans', 40, y + 76);
+  footer(doc, y + 100);
+  return doc.output('datauristring').split(',')[1];
+}

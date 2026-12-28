@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import * as calc from './legacy/calc.js';
 import { ticketText, manifestText, slipText, tripReportText, memberMessage, memberCardText } from './legacy/texts.js';
-import { buildLrPdf, buildMonthPdf } from './legacy/pdf.js';
+import { buildLrPdf, buildMonthPdf, buildTripPdf, buildSlipPdf } from './legacy/pdf.js';
 import { normalizePhone, formatDateId } from './domain/text.js';
 import { shouldAutoBackup, isShareReminderDue } from './domain/backup.js';
 import { loadStateWithStatus, saveState } from './platform/persist.js';
@@ -40,6 +40,8 @@ window.HTStore = {
   shareFile,
   sharePdf: (name, lr, meta) => sharePdf(name, buildLrPdf(lr, meta)),
   shareMonthPdf: (name, rep, meta) => sharePdf(name, buildMonthPdf(rep, meta), 'Laporan Bulanan Hamco Trans'),
+  shareTripPdf: (name, rep, meta) => sharePdf(name, buildTripPdf(rep, meta), 'Laporan Trip Supir Hamco Trans'),
+  shareSlipPdf: (name, g, meta) => sharePdf(name, buildSlipPdf(g, meta), 'Slip Gaji Hamco Trans'),
   openWhatsApp,
   shareText,
   exitApp: () => (Capacitor.isNativePlatform() ? App.exitApp() : undefined),
